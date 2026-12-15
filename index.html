@@ -1987,11 +1987,12 @@ function QuestHost({ classId, className, tests, students, teacherName, updateStu
     if (!live || gmode !== "dragon" || !game || !game.dragon) return;
     let d = dragonRef.current || flDragonInit(game.dragon);
     const t = Date.now(), evs = [], before = d;
-    players.forEach((p) => { const done = (d.pn || {})[p.sid] || 0; (p.chl || []).forEach((e) => { if ((e.i || 0) > done) evs.push({ ...e, sid: p.sid, name: p.name }); }); });
+    const actN = Math.max(1, players.filter((p) => t - (p.at || 0) <= 90000).length);
+    players.forEach((p) => { const done = (d.pn || {})[p.sid] || 0; const mine = (p.chl || []).filter((e) => (e.i || 0) > done).sort((a, b) => (a.i || 0) - (b.i || 0)); let want = done + 1; if (mine.length && (mine[0].i || 0) > want && (p.chn || 0) >= (mine[0].i || 0)) want = mine[0].i; mine.forEach((e) => { if ((e.i || 0) === want) { evs.push({ ...e, sid: p.sid, name: p.name }); want++; } }); });
     evs.sort((a, b) => (a.at || 0) - (b.at || 0));
     const pn = { ...(d.pn || {}) };
-    evs.forEach((e) => { d = flDragonStep(d, e, t, players.length); pn[e.sid] = Math.max(pn[e.sid] || 0, e.i || 0); });
-    d = flDragonTick({ ...d, pn }, t, players.length);
+    evs.forEach((e) => { d = flDragonStep(d, e, t, actN); pn[e.sid] = Math.max(pn[e.sid] || 0, e.i || 0); });
+    d = flDragonTick({ ...d, pn }, t, actN);
     const changed = evs.length || d.attack !== before.attack || d.hearts !== before.hearts || d.res !== before.res;
     dragonRef.current = d;
     if (!changed) return;
@@ -2227,6 +2228,8 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
   const [energy, setEnergy] = React.useState(6);
   const [view, setView] = React.useState((game.mode || "map") === "tower" ? "climb" : "q");
   const chLog = React.useRef([]);
+  const chBase = React.useRef(0);
+  const chSeeded = React.useRef(false);
   const clLog = React.useRef([]);
   const [clN, setClN] = React.useState(0);
   const [cqOpen, setCqOpen] = React.useState(false);
@@ -2245,10 +2248,11 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
     if (!db) return;
     return db.collection(QUEST_COL).where("qkey", "==", qkey).onSnapshot((s) => {
       const ps = [];
+      let own = null;
       s.docs.forEach((d) => {
         const v = d.data();
         if (v.kind === "player" && v.sid !== student.id) ps.push(v);
-        if (v.kind === "player" && v.sid === student.id) setMine(v);
+        if (v.kind === "player" && v.sid === student.id) { own = v; setMine(v); }
         if (v.kind === "event" && v.to === student.id && v.type === "steal" && !seen.current.has(d.id)) {
           seen.current.add(d.id);
           setSt((x) => ({ ...x, coins: Math.max(0, x.coins - v.amount) }));
@@ -2256,14 +2260,20 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
           setToast(v.amount < 0 ? `💝 ${v.fromName} ți-a dăruit ${qMon(-v.amount)}!` : `\u{1F631} ${v.fromName} \u021Bi-a luat ${qMon(v.amount)}! R\u0103spunde repede ca s\u0103 le recuperezi!`);
         }
       });
+      if (!chSeeded.current) { chSeeded.current = true; if (own && chLog.current.length === 0) chBase.current = own.chn || 0; }
       setOthers(ps);
     });
   }, [qkey]);
   React.useEffect(() => {
     if (!db || mode === "classic") return;
-    const t = setTimeout(() => db.collection(QUEST_COL).doc(pid).set({ kind: "player", qkey, sid: student.id, name: me, ...mode === "map" || mode === "bridge" || mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? { coins: st.coins } : {}, ...mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? { chl: chLog.current.slice(-12), chn: chLog.current.length } : {}, ...mode === "conquer" ? { cll: clLog.current.slice(-8) } : {}, ...theme && FL_QEV[theme.id] ? { vg: st.vg || 0, vga: st.vga || 0 } : {}, streak: st.streak, correct: st.correct, answered: st.answered, sk, at: Date.now() }, { merge: true }), 300);
+    const t = setTimeout(() => db.collection(QUEST_COL).doc(pid).set({ kind: "player", qkey, sid: student.id, name: me, ...mode === "map" || mode === "bridge" || mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? { coins: st.coins } : {}, ...mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? (chSeeded.current ? { chl: chLog.current.slice(-40), chn: chBase.current + chLog.current.length } : {}) : {}, ...mode === "conquer" ? { cll: clLog.current.slice(-8) } : {}, ...theme && FL_QEV[theme.id] ? { vg: st.vg || 0, vga: st.vga || 0 } : {}, streak: st.streak, correct: st.correct, answered: st.answered, sk, at: Date.now() }, { merge: true }), 300);
     return () => clearTimeout(t);
   }, [st.coins, st.streak, st.correct, st.answered, clN, st.vg]);
+  React.useEffect(() => {
+    if (!db) return;
+    const iv = setInterval(() => { try { const r = db.collection(QUEST_COL).doc(pid).set({ kind: "player", qkey, sid: student.id, at: Date.now() }, { merge: true }); if (r && r.catch) r.catch(() => {}); } catch (e) {} }, 20000);
+    return () => clearInterval(iv);
+  }, [qkey]);
   const goldSeen = React.useRef({});
   const howKey = "fl-howto-" + qkey + "-" + (game.createdAt || "");
   const [howSeen, setHowSeen] = React.useState(() => { try { return localStorage.getItem(howKey) === "1"; } catch (e) { return false; } });
@@ -2321,7 +2331,7 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
     if (ok && theme && FL_QEV[theme.id] && game.gold && game.gold.vein && Date.now() < game.gold.vein.until && st.vg !== game.gold.vein.id) { const vid = game.gold.vein.id; setSt((x) => ({ ...x, vg: vid, vga: Date.now() })); }
     if (!ok) setMissed((m) => ({ ...m, [qi]: (m[qi] || 0) + 1 }));
     else if (retry) setLearned((n) => n + 1);
-    if (mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer") chLog.current = [...chLog.current, { i: chLog.current.length + 1, ok, at: Date.now(), k: ok ? st.streak + 1 : 0 }];
+    if (mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer") chLog.current = [...chLog.current, { i: chBase.current + chLog.current.length + 1, ok, at: Date.now(), k: ok ? st.streak + 1 : 0 }];
     setFb({ ok, pick: i, retry });
     questChip(ok ? "ok" : "bad");
     setTimeout(() => {
@@ -2894,12 +2904,13 @@ function RelayBoard({ relay, goal, big, ended, players, me }) {
 const FL_DRAGON_SPR = [".......K....K.....K......K........", "......KYK..KYK...KPK....KPK.......", "......KYYKKYYK..KPPPK..KPPPK......", ".....KKGGGGGYK..KPPPPKKPPPPK..K...", "....KGGGGGGGGGK.KPPPPPPPPQPK.KPK..", "...KGGGGGWWGGGGKPPPPQQPPQQPPKPPK..", ".KKGGGGGGKKGGGGKPPPPQQQQQQQPPPK...", "KGKGGGGGGGGGGGGGPPPPQQQQQQQPPPK.KK", "KGGGGGGGGGGRRGGPPPPQQQQQQQPPPPKKYY", ".KKKKKKGGGGGGGGPPPPPQQQQQPPPPPK.KK", ".KWGWGWGGGGGGGGKPPGPPPPQPPPPPK.KGK", "..KKKKKGGGGGGGGGGGGGGGGPPPPPPKKGGK", ".......KKKKGGGGGGGGGGGGGKKKYYKGGK.", "..........KGGGGGGGGGGGGGYYKKGGGGK.", "..........KGGGGLLLLLGGGGGGGGGGGGK.", "..........KGGGLLLLLLLGGGGGGGGGGK..", "..........KGGLLLLLLLLLGGGGGGGGK...", "..........KGGLLLLLLLLLGGGGGGKK....", "...........KGGGLLLLLGGGGGGGK......", "...........KGGGLLLLLGGGGKKK.......", "...........KGGGLLLLLGGGK..........", "...........KGGGKKKGKGGGK..........", "...........KWWWK..KKWWWK..........", "............KKK.....KKK..........."];
 const FL_DRAGON_C = { K: "#14121F", G: "#2EB872", Y: "#F2C230", W: "#FFFFFF", L: "#B5F0AD", P: "#9B3CE0", Q: "#C48CFF", R: "#F472B6" };
 const FL_DRAGON_LVLS = [["usor", "Ușor", 70], ["mediu", "Mediu", 110], ["greu", "Greu", 160]];
-const FL_DRAGON_ATTACK_MS = 10000, FL_DRAGON_GAP_MS = 40000;
+const FL_DRAGON_ATTACK_MS = 10000, FL_DRAGON_GAP_MS = 40000, FL_DRAGON_FREEZE_MS = 20000;
 function flDragonInit(d, n, perKid, t) { const max = Math.max(100, Math.round((n || 1) * (perKid || 110) / 10) * 10); return Object.assign({ hp: max, max, hearts: 3, hits: {}, crits: {}, defs: {}, feed: [], attack: null, nextAt: (t || Date.now()) + 30000, pn: {}, res: null }, d || {}); }
 function flDragonTick(d, t, n) {
   if (d.res) return d;
   if (!d.attack && t >= (d.nextAt || 0)) return { ...d, attack: { until: t + FL_DRAGON_ATTACK_MS, need: Math.max(1, Math.ceil((n || 1) / 2)), got: [] } };
   if (d.attack && t > d.attack.until) {
+    if (t - d.attack.until > FL_DRAGON_FREEZE_MS) return { ...d, attack: null, nextAt: t + FL_DRAGON_GAP_MS };
     const ok = d.attack.got.length >= d.attack.need;
     const defs = { ...d.defs }; if (ok) d.attack.got.forEach((sid) => { defs[sid] = (defs[sid] || 0) + 1; });
     const hearts = ok ? d.hearts : d.hearts - 1;
@@ -22970,7 +22981,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.784";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.785";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

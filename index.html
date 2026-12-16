@@ -10159,7 +10159,7 @@ function flGiftInfo(st) {
   if (!M && !L && !T && !P && !Bu) return null;
   return "🎁 A primit gratuit: " + [M && roNum(M, "modul", "module"), L && roNum(L, "lecție oferită", "lecții oferite"), T && roNum(T, "lecție câștigată cu bilet", "lecții câștigate cu bilete"), P && "lecția individuală din abonament", Bu && `🇪🇺 ${Bu.label}: ${Bu.per} lei × ${roNum(Bu.modules, "modul", "module")} = ${Bu.lei} lei reducere`].filter(Boolean).join(", ");
 }
-// în Statistici, doar în „Pe scurt": hașurăm (ascundem vizual) numele elevilor care au primit lecții, module gratuite sau burse (nu schimbăm textul paginii, doar îl marcăm)
+// în Statistici, doar în panoul „Ce am dat înapoi comunității": hașurăm (ascundem vizual) numele elevilor care au primit lecții, module gratuite sau burse (nu schimbăm textul paginii, doar îl marcăm)
 function FlGiftHatch({ students }) {
   const h = React.createElement; const ref = React.useRef(null);
   const [on, setOn] = React.useState(() => { try { return localStorage.getItem("fl-gift-hatch") === "1"; } catch (e) { return false; } });
@@ -10175,10 +10175,7 @@ function FlGiftHatch({ students }) {
     let busy = false, tm = 0;
     const scan = () => {
       busy = true; clear(); const ranges = [];
-      const scope = findScope(); if (!scope) { setTimeout(() => { busy = false; }, 0); return; }
-      let walkRoot = scope.querySelector('[data-fl="stats-giveback"]');
-      while (walkRoot && walkRoot.parentElement && walkRoot.parentElement !== scope) walkRoot = walkRoot.parentElement;
-      if (!walkRoot) walkRoot = scope;
+      const walkRoot = obs.querySelector('[data-fl="stats-giveback"]'); if (!walkRoot) { setTimeout(() => { busy = false; }, 0); return; }
       const w = document.createTreeWalker(walkRoot, NodeFilter.SHOW_TEXT); let tn;
       while ((tn = w.nextNode())) {
         const v = tn.nodeValue; if (!v || v.length < 3) continue; const par = tn.parentElement; if (!par || par.closest("select,option,input,textarea,script,style")) continue;
@@ -23680,7 +23677,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.813";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.814";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

@@ -1539,7 +1539,7 @@ function flGoldTick(g, t, players, endAt, tid) { const E = FL_QEV[tid || "gold"]
   if (v && t > v.until + 2500) { out.vein = null; changed = true; }
   const room = !endAt || endAt - t > FL_GOLD_VEIN_MS + 5000;
   if (!out.vein && room && (g.veins || 0) < 3 && t >= g.nextVein && (players || []).length) { out.vein = { id: t, until: t + FL_GOLD_VEIN_MS, got: [], ord: {}, nxt: 0 }; out.veins = (g.veins || 0) + 1; out.nextVein = t + 95000 + Math.floor(Math.random() * 30000); changed = true; ev.push(E.start); }
-  if (room && t >= (g.nextBoby || 0) && (players || []).length) { const sorted = [...players].sort((a, b) => (a.coins || 0) - (b.coins || 0)); const half = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2))).filter((p) => (p.answered || 0) > 0); if (half.length) { const p = half[Math.floor(Math.random() * half.length)]; out.boby = { sid: p.sid, at: t }; out.nextBoby = t + 70000 + Math.floor(Math.random() * 30000); changed = true; ev.push(E.helper(p.name)); } }
+  if (room && t >= (g.nextBoby || 0) && (players || []).length) { const sorted = [...players].sort((a, b) => (a.coins || 0) - (b.coins || 0)); const half = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2))).filter((p) => p.la && t - p.la <= 120000); if (half.length) { const p = half[Math.floor(Math.random() * half.length)]; out.boby = { sid: p.sid, at: t }; out.nextBoby = t + 70000 + Math.floor(Math.random() * 30000); changed = true; ev.push(E.helper(p.name)); } }
   return { g: out, ev, changed };
 }
 function FlGoldMineBoard({ list, max, pops, big, events, gold, now, total }) {
@@ -2011,6 +2011,9 @@ function QuestHost({ classId, className, tests, students, teacherName, updateStu
   const db = getDb();
   const key = questKey(classId);
   const [game, setGame] = React.useState(null);
+  const [linkErr, setLinkErr] = React.useState(false);
+  const [subEpoch, setSubEpoch] = React.useState(0);
+  const gameRef = React.useRef(null);
   const [players, setPlayers] = React.useState([]);
   const [events, setEvents] = React.useState([]);
   const [pick, setPick] = React.useState([]);
@@ -2039,7 +2042,7 @@ function QuestHost({ classId, className, tests, students, teacherName, updateStu
   React.useEffect(() => {
     if (!db) return;
     return flWhenMember(() => {
-      const u1 = flQuestSub(db.collection(QUEST_COL).doc(key), (d) => setGame(d.exists ? d.data() : null), (e) => console.error("quest host session listen error", e));
+      const u1 = flQuestSub(db.collection(QUEST_COL).doc(key), (d) => { setLinkErr(false); const gd = d.exists ? d.data() : null; gameRef.current = gd; setGame(gd); }, (e) => { setLinkErr(true); console.error("quest host session listen error", e); });
       const u2 = flQuestSub(db.collection(QUEST_COL).where("qkey", "==", key).where("kind", "==", "player").limit(120), (s) => {
         const ps = [];
         s.docs.forEach((d) => {
@@ -2062,7 +2065,7 @@ function QuestHost({ classId, className, tests, students, teacherName, updateStu
         u3();
       };
     });
-  }, [key]);
+  }, [key, subEpoch]);
   React.useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
@@ -2135,12 +2138,18 @@ function QuestHost({ classId, className, tests, students, teacherName, updateStu
     if (d.attack && !before.attack) flQSfx("airhorn"); else if (d.hearts < before.hearts) flQSfx("lose"); else if (!d.attack && before.attack) flQSfx("applause"); else if (d.hp < before.hp) flQSfx(d.feed[0] && d.feed[0].t === "c" ? "wow" : "pop");
   }, [players, live, now]);
   const goldRef = React.useRef(null);
+  const goldBusyRef = React.useRef(false);
   React.useEffect(() => { if (!game || !FL_QEV[game.theme] || game.status === "lobby") goldRef.current = null; }, [game && game.status, game && game.theme]);
   React.useEffect(() => {
     if (!live || !game || !FL_QEV[game.theme] || gmode !== "map") return;
-    const r = flGoldTick(goldRef.current || game.gold, Date.now(), players, game.endAt, game.theme);
+    if (goldBusyRef.current) return;
+    const gA = goldRef.current, gB = game.gold;
+    const gIn = gA && gB ? ((gA.gt || 0) >= (gB.gt || 0) ? gA : gB) : gA || gB;
+    const r = flGoldTick(gIn, Date.now(), players, game.endAt, game.theme);
     if (!r.changed) return;
-    db.collection(QUEST_COL).doc(key).set({ gold: r.g }, { merge: true }).then(() => { goldRef.current = r.g; }).catch(() => {});
+    goldBusyRef.current = true;
+    const gOut = { ...r.g, gt: Date.now() };
+    db.collection(QUEST_COL).doc(key).set({ gold: gOut }, { merge: true }).then(() => { goldRef.current = gOut; goldBusyRef.current = false; }).catch(() => { goldBusyRef.current = false; });
     r.ev.forEach((text, k) => { const ap = db.collection(QUEST_COL).add({ kind: "event", qkey: key, type: "gold", at: Date.now() + k, text }); if (ap && ap.catch) ap.catch(() => {}); });
     if (r.ev.some((x) => x === FL_QEV[game.theme].start)) flQSfx("airhorn"); else if (r.ev.length) flQSfx("coin");
   }, [players, live, now]);
@@ -2182,8 +2191,10 @@ function QuestHost({ classId, className, tests, students, teacherName, updateStu
   const createLobby = async () => {
     await clearOld();
     const list = mode === "classic" ? [...qs].sort(() => Math.random() - 0.5).slice(0, cn) : qs;
-    await db.collection(QUEST_COL).doc(key).set({ status: "lobby", mode: FL_QTHEMES[mode] ? "map" : mode, theme: FL_QTHEMES[mode] ? mode : null, host: teacherName, questions: list, mins, goal: mode === "bridge" ? bgoal : mode === "chain" ? chGoal : mins * 150, ...(mode === "dragon" ? { dlvl: dLvl } : {}), ...(mode === "relay" ? { goal: rGoal } : {}), cdur, seed: 1 + Math.floor(Math.random() * 9e4), createdAt: Date.now() });
+    const ca = Date.now();
+    await db.collection(QUEST_COL).doc(key).set({ status: "lobby", mode: FL_QTHEMES[mode] ? "map" : mode, theme: FL_QTHEMES[mode] ? mode : null, host: teacherName, questions: list, mins, goal: mode === "bridge" ? bgoal : mode === "chain" ? chGoal : mins * 150, ...(mode === "dragon" ? { dlvl: dLvl } : {}), ...(mode === "relay" ? { goal: rGoal } : {}), cdur, seed: 1 + Math.floor(Math.random() * 9e4), createdAt: ca });
     setAwarded(false);
+    setTimeout(() => { const g = gameRef.current; if (!g || g.createdAt !== ca) { setSubEpoch((x) => x + 1); db.collection(QUEST_COL).doc(key).get().then((d) => { if (d.exists) { const gd = d.data(); gameRef.current = gd; setGame(gd); setLinkErr(false); } }).catch(() => {}); } }, 3000);
   };
   const start = () => { const t0 = Date.now(); const m0 = game && game.mins || mins; const lv = FL_DRAGON_LVLS.find((x) => x[0] === (game && game.dlvl)) || FL_DRAGON_LVLS[1]; return db.collection(QUEST_COL).doc(key).set({ status: "live", startAt: t0, endAt: t0 + m0 * 6e4, cq: 0, cphase: "q", cqAt: t0, ...((game && game.mode) === "dragon" ? { dragon: flDragonInit(null, players.length, lv[2] * m0 / 7, t0) } : {}), ...((game && game.mode) === "relay" ? { relay: flRelayMake(players, t0) } : {}), ...((game && game.mode) === "conquer" ? { conquer: flCqMake(players, t0) } : {}) }, { merge: true }); };
   const stop = () => db.collection(QUEST_COL).doc(key).set({ status: "ended" }, { merge: true });
@@ -2313,7 +2324,7 @@ function QuestHost({ classId, className, tests, students, teacherName, updateStu
   };
   const box = { background: "#1B1830", padding: 16, ...QPX_FRAME };
   const pxBtn = (bg, on = true) => ({ padding: "12px 18px", border: "none", background: on ? bg : "#3A3654", color: "#fff", fontFamily: QFONT, fontSize: 12, cursor: on ? "pointer" : "default", ...QPX_FRAME });
-  return /* @__PURE__ */ React.createElement("div", { style: { position: "fixed", inset: 0, zIndex: 70, background: "#0E0C1A", color: "#fff", overflowY: "auto", padding: 20, fontFamily: "Inter, sans-serif" } }, /* @__PURE__ */ React.createElement("div", { style: { maxWidth: live || ended ? 1880 : 1240, margin: "0 auto" } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, gap: 12 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12 } }, /* @__PURE__ */ iq ? React.createElement("div", { style: { fontSize: 46, lineHeight: 1 } }, "\u{1F9E0}") : React.createElement(PixelSprite, { rows: QSPR_CHEST, colors: QCHEST_C, scale: 4 }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { style: { fontFamily: QFONT, fontSize: 22, color: "#F2C230", textShadow: "3px 3px 0 #14121F" } }, iq ? "IQ GAME" : "FLUENTOPIA QUEST"), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, color: "#C9C2E8", marginTop: 6 } }, game && game.status !== "closed" ? questModeOf(game).name : "Alege un mod de joc", " \xB7 clasa ", className))), /* @__PURE__ */ React.createElement("button", { onClick: close, style: pxBtn("#3A3654") }, "\xCEnchide")), (game && (["lobby", "live", "ended", "closed"].indexOf(game.status) < 0 || (live && gmode !== "classic" && !game.endAt))) && /* @__PURE__ */ React.createElement("div", { style: box }, /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 800, marginBottom: 8 } }, "⚠️ Starea jocului nu a fost recunoscută"), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13.5, color: "#C9C2E8", lineHeight: 1.55, marginBottom: 12 } }, "Sesiunea acestei clase este într-o stare pe care consola nu o poate afișa (status: ", String(game.status || "—"), "). Nimic nu s-a pierdut: încheiați jocul de mai jos, apoi porniți unul nou din ecranul de configurare."), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 10, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("button", { onClick: stop, style: pxBtn("#B45309") }, "Încheie jocul"), /* @__PURE__ */ React.createElement("button", { onClick: close, style: pxBtn("#3A3654") }, "Închide consola"))), (!game || game.status === "closed") && /* @__PURE__ */ React.createElement("div", { style: box }, /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 800, marginBottom: 10 } }, "1. Alege modul de joc"), /* @__PURE__ */ React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14, marginBottom: 20 } }, QUEST_MODES.map((m) => /* @__PURE__ */ React.createElement("button", { key: m.id, onClick: () => setMode(m.id), style: { textAlign: "left", padding: 16, border: "none", background: mode === m.id ? "#3B2A7A" : "#2A2645", color: "#fff", cursor: "pointer", boxShadow: mode === m.id ? "0 0 0 3px #F2C230" : "0 0 0 2px #14121F" } }, /* @__PURE__ */ React.createElement("div", { style: { fontSize: 30 } }, m.icon), /* @__PURE__ */ React.createElement("div", { style: { fontFamily: QFONT, fontSize: 15, fontWeight: 700, margin: "6px 0" } }, m.name), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 12.5, color: "#C9C2E8", lineHeight: 1.45 } }, m.desc)))), iq && React.createElement(IqSetupPanel, { lang: iqLang, setLang: setIqLang, cats: iqCats, setCats: setIqCats, lvls: iqLvls, setLvls: setIqLvls, pool: iqPool }), !iq && /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 800, marginBottom: 8 } }, "2. Alege \xEEntreb\u0103rile (din testele clasei)"), !iq && /* @__PURE__ */ React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 } }, classTests.length ? classTests.map((t) => {
+  return /* @__PURE__ */ React.createElement("div", { style: { position: "fixed", inset: 0, zIndex: 70, background: "#0E0C1A", color: "#fff", overflowY: "auto", padding: 20, fontFamily: "Inter, sans-serif" } }, /* @__PURE__ */ React.createElement("div", { style: { maxWidth: live || ended ? 1880 : 1240, margin: "0 auto" } }, linkErr && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: 16, padding: "14px 18px", background: "#3A2A12", color: "#FFE1A8", fontFamily: QFONT, fontSize: 13, lineHeight: 1.6, textAlign: "center", ...QPX_FRAME } }, "📡 Conexiune la joc întreruptă — se reîncearcă…"), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, gap: 12 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12 } }, /* @__PURE__ */ iq ? React.createElement("div", { style: { fontSize: 46, lineHeight: 1 } }, "\u{1F9E0}") : React.createElement(PixelSprite, { rows: QSPR_CHEST, colors: QCHEST_C, scale: 4 }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { style: { fontFamily: QFONT, fontSize: 22, color: "#F2C230", textShadow: "3px 3px 0 #14121F" } }, iq ? "IQ GAME" : "FLUENTOPIA QUEST"), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, color: "#C9C2E8", marginTop: 6 } }, game && game.status !== "closed" ? questModeOf(game).name : "Alege un mod de joc", " \xB7 clasa ", className))), /* @__PURE__ */ React.createElement("button", { onClick: close, style: pxBtn("#3A3654") }, "\xCEnchide")), (game && (["lobby", "live", "ended", "closed"].indexOf(game.status) < 0 || (live && gmode !== "classic" && !game.endAt))) && /* @__PURE__ */ React.createElement("div", { style: box }, /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 800, marginBottom: 8 } }, "⚠️ Starea jocului nu a fost recunoscută"), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13.5, color: "#C9C2E8", lineHeight: 1.55, marginBottom: 12 } }, "Sesiunea acestei clase este într-o stare pe care consola nu o poate afișa (status: ", String(game.status || "—"), "). Nimic nu s-a pierdut: încheiați jocul de mai jos, apoi porniți unul nou din ecranul de configurare."), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 10, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("button", { onClick: stop, style: pxBtn("#B45309") }, "Încheie jocul"), /* @__PURE__ */ React.createElement("button", { onClick: close, style: pxBtn("#3A3654") }, "Închide consola"))), (!game || game.status === "closed") && /* @__PURE__ */ React.createElement("div", { style: box }, /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 800, marginBottom: 10 } }, "1. Alege modul de joc"), /* @__PURE__ */ React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14, marginBottom: 20 } }, QUEST_MODES.map((m) => /* @__PURE__ */ React.createElement("button", { key: m.id, onClick: () => setMode(m.id), style: { textAlign: "left", padding: 16, border: "none", background: mode === m.id ? "#3B2A7A" : "#2A2645", color: "#fff", cursor: "pointer", boxShadow: mode === m.id ? "0 0 0 3px #F2C230" : "0 0 0 2px #14121F" } }, /* @__PURE__ */ React.createElement("div", { style: { fontSize: 30 } }, m.icon), /* @__PURE__ */ React.createElement("div", { style: { fontFamily: QFONT, fontSize: 15, fontWeight: 700, margin: "6px 0" } }, m.name), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 12.5, color: "#C9C2E8", lineHeight: 1.45 } }, m.desc)))), iq && React.createElement(IqSetupPanel, { lang: iqLang, setLang: setIqLang, cats: iqCats, setCats: setIqCats, lvls: iqLvls, setLvls: setIqLvls, pool: iqPool }), !iq && /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 800, marginBottom: 8 } }, "2. Alege \xEEntreb\u0103rile (din testele clasei)"), !iq && /* @__PURE__ */ React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 } }, classTests.length ? classTests.map((t) => {
     const on = pick.includes(t.id);
     const n = questQuestions(tests, [t.id]).length;
     return /* @__PURE__ */ React.createElement("button", { key: t.id, disabled: !n, onClick: () => setPick((p) => on ? p.filter((x) => x !== t.id) : [...p, t.id]), style: { padding: "8px 12px", border: "none", background: on ? "#6D4BD6" : "#2A2645", color: n ? "#fff" : "#77729A", cursor: n ? "pointer" : "default", fontSize: 13, boxShadow: "0 0 0 2px #14121F" } }, on ? "\u2713 " : "", t.title || t.module || "Test", " (", n, ")");
@@ -2358,7 +2369,7 @@ function QuestStudentEntry({ student, isParentView }) {
 function QuestPlay({ game, student, pid, qkey, onClose }) {
   const db = getDb();
   const me = flFirstName(student.name);
-  const [st, setSt] = React.useState({ coins: 0, streak: 0, correct: 0, answered: 0, up: { mult: 0, streak: 0, shield: 0 }, sinceChest: 0, boost: 0, last: 0 });
+  const [st, setSt] = React.useState({ coins: 0, streak: 0, correct: 0, answered: 0, up: { mult: 0, streak: 0, shield: 0 }, sinceChest: 0, boost: 0, last: 0, pas: 0 });
   const [queue, setQueue] = React.useState([]);
   const [fb, setFb] = React.useState(null);
   const [panel, setPanel] = React.useState(null);
@@ -2381,6 +2392,12 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
   const qMon = (n) => theme ? `${Math.abs(n)} ${theme.unit}` : flQMon(n);
   const [mine, setMine] = React.useState(null);
   const hydRef = React.useRef(false);
+  const hydLockRef = React.useRef(false);
+  const hydFloorRef = React.useRef(0);
+  const bestCoinsRef = React.useRef(0);
+  const laRef = React.useRef(0);
+  const ansMountRef = React.useRef(0);
+  const syncPendRef = React.useRef(null);
   const [hyd, setHyd] = React.useState(false);
   const skSeen = React.useRef({});
   const [sk, setSk] = React.useState({});
@@ -2415,13 +2432,20 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
         if (v.kind === "player" && v.sid === student.id) { own = v; setMine(v); }
         if (v.kind === "event" && v.to === student.id && v.type === "steal") evs.push([d.id, v]);
       });
-      if (!hydRef.current) {
+      const srvSnap = !(s.metadata && (s.metadata.fromCache || s.metadata.hasPendingWrites));
+      if (own && typeof own.coins === "number" && own.coins > bestCoinsRef.current) bestCoinsRef.current = own.coins;
+      if (!hydLockRef.current && (!hydRef.current || srvSnap)) {
+        const doAdopt = !hydRef.current || !ansMountRef.current;
         hydRef.current = true;
+        if (srvSnap) hydLockRef.current = true;
         const sessId = game.createdAt || 0;
-        if (own && sessId && own.gs === sessId && mode !== "classic") {
+        if (doAdopt && own && sessId && own.gs === sessId && mode !== "classic") {
           seen.current = new Set(Array.isArray(own.seen) ? own.seen : []);
           goldSeen.current = own.gseen && typeof own.gseen === "object" ? own.gseen : {};
-          setSt({ coins: own.coins || 0, streak: own.streak || 0, correct: own.correct || 0, answered: own.answered || 0, up: own.up && typeof own.up === "object" ? { mult: own.up.mult || 0, streak: own.up.streak || 0, shield: own.up.shield || 0 } : { mult: 0, streak: 0, shield: 0 }, sinceChest: own.sc || 0, boost: own.bst || 0, last: 0, vg: own.vg || 0, vga: own.vga || 0 });
+          const hydCoins = Math.max(own.coins || 0, bestCoinsRef.current);
+          hydFloorRef.current = hydCoins;
+          laRef.current = own.la || 0;
+          setSt({ coins: hydCoins, streak: own.streak || 0, correct: own.correct || 0, answered: own.answered || 0, up: own.up && typeof own.up === "object" ? { mult: own.up.mult || 0, streak: own.up.streak || 0, shield: own.up.shield || 0 } : { mult: 0, streak: 0, shield: 0 }, sinceChest: own.sc || 0, boost: own.bst || 0, last: 0, vg: own.vg || 0, vga: own.vga || 0, pas: own.pas || 0 });
           setSk(own.sk && typeof own.sk === "object" ? own.sk : {});
           skSeen.current = own.sa && typeof own.sa === "object" ? own.sa : {};
           if (own.msd && typeof own.msd === "object") { setMissed(own.msd); rep.current = { ...own.msd }; }
@@ -2442,11 +2466,17 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
       setOthers(ps.filter((p) => !questIsGhost(p, Date.now())));
     }, (e) => console.error("quest play listen error", e)));
   }, [qkey]);
+  const flushSync = () => { const pl = syncPendRef.current; if (!pl || !db) return; syncPendRef.current = null; try { const r = db.collection(QUEST_COL).doc(pid).set(pl, { merge: true }); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
   React.useEffect(() => {
-    if (!db || mode === "classic" || !hyd || !vis) return;
-    const t = setTimeout(() => db.collection(QUEST_COL).doc(pid).set({ kind: "player", qkey, sid: student.id, name: me, gs: game.createdAt || 0, seen: [...seen.current].slice(-60), gseen: goldSeen.current, up: st.up, sc: st.sinceChest, bst: st.boost, qu: queue, msd: missed, lrn: learned, en: energy, sa: skSeen.current, ...(supMode ? { sup: supMode } : {}), ...mode === "map" || mode === "bridge" || mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? { coins: st.coins } : {}, ...mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? (chSeeded.current ? { chl: chLog.current.slice(-40), chn: chBase.current + chLog.current.length } : {}) : {}, ...mode === "conquer" ? { cll: clLog.current.slice(-8) } : {}, ...theme && FL_QEV[theme.id] ? { vg: st.vg || 0, vga: st.vga || 0 } : {}, streak: st.streak, correct: st.correct, answered: st.answered, sk, at: Date.now() }, { merge: true }).catch(() => {}), 300);
+    if (!db || mode === "classic" || !hyd) return;
+    const pl = { kind: "player", qkey, sid: student.id, name: me, gs: game.createdAt || 0, la: laRef.current || 0, seen: [...seen.current].slice(-60), gseen: goldSeen.current, up: st.up, sc: st.sinceChest, bst: st.boost, qu: queue, msd: missed, lrn: learned, en: energy, sa: skSeen.current, ...(supMode ? { sup: supMode } : {}), ...mode === "map" || mode === "bridge" || mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? { coins: Math.max(st.coins, hydFloorRef.current || 0), pas: st.pas || 0 } : {}, ...mode === "chain" || mode === "dragon" || mode === "relay" || mode === "conquer" ? (chSeeded.current ? { chl: chLog.current.slice(-40), chn: chBase.current + chLog.current.length } : {}) : {}, ...mode === "conquer" ? { cll: clLog.current.slice(-8) } : {}, ...theme && FL_QEV[theme.id] ? { vg: st.vg || 0, vga: st.vga || 0 } : {}, streak: st.streak, correct: st.correct, answered: st.answered, sk, at: Date.now() };
+    syncPendRef.current = pl;
+    if (!vis) return;
+    const t = setTimeout(() => { if (syncPendRef.current === pl) syncPendRef.current = null; db.collection(QUEST_COL).doc(pid).set(pl, { merge: true }).catch(() => {}); }, 300);
     return () => clearTimeout(t);
   }, [st.coins, st.streak, st.correct, st.answered, clN, st.vg, sk, hyd, queue, missed, learned, energy, st.up, st.sinceChest, st.boost, vis]);
+  React.useEffect(() => { if (!vis) flushSync(); }, [vis]);
+  React.useEffect(() => () => flushSync(), []);
   React.useEffect(() => {
     if (!db) return;
     const iv = setInterval(() => { if (document.hidden) return; try { const r = db.collection(QUEST_COL).doc(pid).set({ kind: "player", qkey, sid: student.id, at: Date.now() }, { merge: true }); if (r && r.catch) r.catch(() => {}); } catch (e) {} }, 20000);
@@ -2458,10 +2488,10 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
   const markHow = () => { setHowSeen(true); try { localStorage.setItem(howKey, "1"); } catch (e) {} };
   React.useEffect(() => { if (game.status === "lobby" && !howSeen) markHow(); }, [game.status]);
   React.useEffect(() => {
-    const g = game.gold; if (!theme || !FL_QEV[theme.id] || !g) return; const E = FL_QEV[theme.id];
+    const g = game.gold; if (!hyd || !theme || !FL_QEV[theme.id] || !g) return; const E = FL_QEV[theme.id];
     if (g.vein && (g.vein.got || []).indexOf(student.id) >= 0 && !goldSeen.current["v" + g.vein.id]) { goldSeen.current["v" + g.vein.id] = 1; setSt((x) => ({ ...x, coins: x.coins + 50 })); setToast(E.gotMe); flQSfx("coin"); }
-    if (g.boby && g.boby.sid === student.id && !goldSeen.current["b" + g.boby.at]) { goldSeen.current["b" + g.boby.at] = 1; setSt((x) => ({ ...x, coins: x.coins + 30 })); setToast(E.helpMe); }
-  }, [game.gold && game.gold.vein && (game.gold.vein.got || []).join(","), game.gold && game.gold.boby && game.gold.boby.at]);
+    if (g.boby && g.boby.sid === student.id && !goldSeen.current["b" + g.boby.at]) { goldSeen.current["b" + g.boby.at] = 1; if (!goldSeen.current.__lb || g.boby.at - goldSeen.current.__lb >= 60000) { goldSeen.current.__lb = g.boby.at; setSt((x) => ({ ...x, coins: x.coins + 30, pas: (x.pas || 0) + 30 })); setToast(E.helpMe); } }
+  }, [hyd, game.gold && game.gold.vein && (game.gold.vein.got || []).join(","), game.gold && game.gold.boby && game.gold.boby.at]);
   React.useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3500);
@@ -2503,6 +2533,9 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
   });
   const answer = (i) => {
     if (!q || fb || hidden.includes(i)) return;
+    laRef.current = Date.now();
+    ansMountRef.current = ansMountRef.current + 1;
+    hydFloorRef.current = 0;
     const ok = i === aq.c;
     const retry = !!missed[qi];
     if (!supMode) setSk((x) => { const r = questSkApply(x, skSeen.current, qi, q.sk, ok); skSeen.current = r.seen; return r.sk; });
@@ -2547,7 +2580,7 @@ function QuestPlay({ game, student, pid, qkey, onClose }) {
     if (r < 0.38) { const g = (15 + Math.floor(Math.random() * 4) * 15) * (st.up.mult + 1); res = { icon: T.id === "gold" ? "🪙" : T.box, text: `+${g} ${T.unit}!` }; setSt((x) => ({ ...x, coins: x.coins + g })); }
     else if (r < 0.5) { res = { icon: "⚡", text: "Dublu! Următoarele 3 răspunsuri corecte valorează de două ori mai mult." }; setSt((x) => ({ ...x, boost: 3 })); }
     else if (r < 0.64 && others.length) { res = { icon: theme.id === "crypto" ? "🔓" : "🦊", text: theme.id === "crypto" ? "Ai spart un server! Alege de la cine iei 20%." : "Poți lua 20% de la un coleg. Alege pe cine!", steal: true }; }
-    else if (r < 0.74) { res = { icon: "🍀", text: `Noroc! Primești 25% în plus la ${T.unit} tale.` }; setSt((x) => ({ ...x, coins: Math.round(x.coins * 1.25) })); }
+    else if (r < 0.74) { res = { icon: "🍀", text: `Noroc! Primești 25% în plus la ${T.unit} tale.` }; setSt((x) => ({ ...x, coins: x.coins + Math.round(Math.max(0, x.coins - (x.pas || 0)) * 0.25) })); }
     else if (r < 0.84) { const sp = T.special; if (sp[2] === "gift" && others.length) res = { icon: sp[0], text: sp[1], steal: true, gift: true }; else if (sp[2] === "gold5") { res = { icon: sp[0], text: sp[1] }; setSt((x) => ({ ...x, boost: 5 })); } else { const g = typeof sp[2] === "number" ? sp[2] : 50; res = { icon: sp[0], text: sp[1] }; setSt((x) => ({ ...x, coins: x.coins + g })); } }
     else if (r < 0.93) { res = T.lose === "🧨" ? { icon: "🧨", text: "Dinamită! Ai pierdut 10% din aur." } : T.lose === "🍋" ? { icon: "🍋", text: "Bomboană acră! Ai pierdut 10% din bomboane." } : T.lose === "🐛" ? { icon: "🐛", text: "Virus! Ai pierdut 10% din cripto." } : T.lose === "🪨" ? { icon: "🪨", text: "Un cărbune! Ai pierdut 10% din cadouri." } : T.lose === "🍳" ? { icon: "🍳", text: "Oul s-a spart! Ai pierdut 10% din ouă." } : { icon: "😬", text: `Ups! Ai pierdut 10% din ${T.unit}.` }; setSt((x) => ({ ...x, coins: Math.round(x.coins * 0.9) })); }
     else { res = { icon: "💨", text: "Gol! Mai mult noroc la următorul." }; }
@@ -15966,7 +15999,7 @@ const __flRevealed={};async function flRevealAll(){const r=await flSecureCall("r
 const flNoSecrets=st=>{const o=__spreadValues({},st);delete o.pin;delete o.parentPin;return o};
 function listenAuthRole(cb){if(typeof firebase==="undefined"||!firebase.auth){cb(null);return()=>{}}try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig)}catch(e){}return firebase.auth().onAuthStateChanged(async u=>{if(!u||u.isAnonymous){cb(null);return}try{const t=await u.getIdTokenResult();cb(t&&t.claims&&t.claims.role||null)}catch(e){cb(null)}})}
 function flWhenMember(subscribe){let un=null;const off=listenAuthRole(role=>{if(role&&!un){try{un=subscribe()}catch(e){un=null}}else if(!role&&un){un();un=null}});return()=>{off&&off();un&&un()}}
-function flQuestSub(ref, onNext, onErr) { let un = null, timer = null, dead = false, tries = 0; const delays = [2000, 4000, 8000, 16000, 30000]; const fail = (e) => { try { un && un(); } catch (x) {} un = null; if (onErr) { try { onErr(e); } catch (x) {} } if (dead || tries >= 10) return; const w = delays[Math.min(tries, delays.length - 1)]; tries++; timer = setTimeout(attach, w); }; const attach = () => { if (dead) return; try { un = ref.onSnapshot((d) => { tries = 0; onNext(d); }, fail); } catch (e) { fail(e); } }; attach(); return () => { dead = true; if (timer) clearTimeout(timer); try { un && un(); } catch (e) {} }; }
+function flQuestSub(ref, onNext, onErr) { let un = null, timer = null, dead = false, tries = 0; const delays = [2000, 4000, 8000, 16000, 30000]; const attach = () => { if (dead) return; timer = null; try { un = ref.onSnapshot((d) => { tries = 0; onNext(d); }, fail); } catch (e) { fail(e); } }; const wake = () => { if (dead) return; tries = 0; if (timer) { clearTimeout(timer); timer = null; if (!un) attach(); } }; const onVis = () => { if (typeof document === "undefined" || !document.hidden) wake(); }; if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", wake); if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", onVis); const fail = (e) => { try { un && un(); } catch (x) {} un = null; if (onErr) { try { onErr(e); } catch (x) {} } if (dead) return; const w = delays[Math.min(tries, delays.length - 1)]; tries++; timer = setTimeout(attach, w); }; attach(); return () => { dead = true; if (timer) clearTimeout(timer); if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("online", wake); if (typeof document !== "undefined" && document.removeEventListener) document.removeEventListener("visibilitychange", onVis); try { un && un(); } catch (e) {} }; }
 function listenRoster(cb){const db=getDb();if(!db){cb([]);return()=>{}}return db.collection("fluentopia_public").doc("roster").onSnapshot(d=>cb(((d.exists&&d.data().students)||[]).map(x=>__spreadProps(__spreadValues({},x),{__roster:true}))),()=>cb([]))}
 let __flRosterHash="";function flWriteRoster(students){try{const db=getDb();if(!db||!Array.isArray(students)||!students.length)return;const list=students.filter(s=>s&&s.id&&s.name).map(s=>{const o={id:s.id,name:s.name,classId:s.classId||""};const av=(s.avatar&&s.avatar.wc)||s.wcAvatar;if(av&&typeof av==="object")o.av=av;if((s.extraClassIds||[]).length)o.x=s.extraClassIds;return o}).sort((a,b)=>a.id<b.id?-1:1);const h=JSON.stringify(list);if(h===__flRosterHash)return;if(typeof APP_OUTDATED!=="undefined"&&APP_OUTDATED)return;__flRosterHash=h;db.collection("fluentopia_public").doc("roster").get().then(snap=>{const cur=snap.exists?(snap.data().students||[]):[];if(cur.length>list.length){__flRosterHash="";return}return db.collection("fluentopia_public").doc("roster").set({students:list,updatedAt:Date.now()})}).catch(()=>{__flRosterHash=""})}catch(e){}}
 
@@ -23903,7 +23936,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.825";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.826";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

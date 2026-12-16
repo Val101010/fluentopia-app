@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fluentopia-v8';
+const CACHE_NAME = 'fluentopia-v9';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -39,7 +39,6 @@ self.addEventListener('fetch', (event) => {
     }).catch(() => Response.error()));
     return;
   }
-  const isPage = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(req).then((hit) => {
@@ -47,7 +46,6 @@ self.addEventListener('fetch', (event) => {
           if (res && res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
           return res;
         }).catch(() => hit || caches.match('./index.html').then((h) => h || Response.error()));
-        if (isPage) return fresh;
         if (hit) { event.waitUntil(fresh.catch(() => {})); return hit; }
         return fresh;
       })

@@ -10155,45 +10155,60 @@ function FlSlidesLib({ onOpen, onClose }) {
 
 // cine a primit ceva gratuit: lecții sau module oferite, lecții câștigate cu bilete, lecția individuală oferită
 function flGiftInfo(st) {
-  if (!st) return null; const F = flFreeLessons(st); const M = F.filter((x) => x.kind === "module").length, L = F.length - M; const T = flTicketLessons(st).reduce((a, x) => a + x.n, 0); const P = st.freeIndiv && st.freeIndiv.on;
-  if (!M && !L && !T && !P) return null;
-  return "🎁 A primit gratuit: " + [M && roNum(M, "modul", "module"), L && roNum(L, "lecție oferită", "lecții oferite"), T && roNum(T, "lecție câștigată cu bilet", "lecții câștigate cu bilete"), P && "lecția individuală din abonament"].filter(Boolean).join(", ");
+  if (!st) return null; const F = flFreeLessons(st); const M = F.filter((x) => x.kind === "module").length, L = F.length - M; const T = flTicketLessons(st).reduce((a, x) => a + x.n, 0); const P = st.freeIndiv && st.freeIndiv.on; const B = flBursa(st); const Bu = B && B.lei > 0 ? B : null;
+  if (!M && !L && !T && !P && !Bu) return null;
+  return "🎁 A primit gratuit: " + [M && roNum(M, "modul", "module"), L && roNum(L, "lecție oferită", "lecții oferite"), T && roNum(T, "lecție câștigată cu bilet", "lecții câștigate cu bilete"), P && "lecția individuală din abonament", Bu && `🇪🇺 ${Bu.label}: ${Bu.per} lei × ${roNum(Bu.modules, "modul", "module")} = ${Bu.lei} lei reducere`].filter(Boolean).join(", ");
 }
-// în Statistici: hașurăm numele elevilor care au primit lecții sau module gratuite (nu schimbăm textul paginii, doar îl marcăm)
+// în Statistici, doar în „Pe scurt": hașurăm (ascundem vizual) numele elevilor care au primit lecții, module gratuite sau burse (nu schimbăm textul paginii, doar îl marcăm)
 function FlGiftHatch({ students }) {
   const h = React.createElement; const ref = React.useRef(null);
   const [on, setOn] = React.useState(() => { try { return localStorage.getItem("fl-gift-hatch") === "1"; } catch (e) { return false; } });
   const gifts = React.useMemo(() => (students || []).map((st) => ({ st, info: flGiftInfo(st) })).filter((x) => x.info && String(x.st.name || "").trim().length > 2), [students]);
   React.useEffect(() => {
-    const root = ref.current && ref.current.parentElement && ref.current.parentElement.parentElement; if (!root) return;
-    const clear = () => { root.querySelectorAll("[data-fl-gift]").forEach((e) => { e.removeAttribute("data-fl-gift"); if (e.getAttribute("data-fl-gift-t")) { e.removeAttribute("title"); e.removeAttribute("data-fl-gift-t"); } }); try { CSS.highlights && CSS.highlights.delete("fl-gift"); } catch (e) {} };
+    const findScope = () => { const el = ref.current; if (!el) return null; for (let a = el.parentElement; a; a = a.parentElement) { if (a.querySelector && a.querySelector('[data-fl="stats-giveback"]')) return a; } return null; };
+    const findObs = () => { const el = ref.current; if (!el) return null; for (let a = el.parentElement; a; a = a.parentElement) { if (a.querySelector && a.querySelector('[role="tablist"]')) return a; } return null; };
+    const obs = findObs() || findScope(); if (!obs) return;
+    const clear = () => { obs.querySelectorAll("[data-fl-gift]").forEach((e) => { e.removeAttribute("data-fl-gift"); if (e.getAttribute("data-fl-gift-t")) { e.removeAttribute("title"); e.removeAttribute("data-fl-gift-t"); } }); try { CSS.highlights && CSS.highlights.delete("fl-gift"); } catch (e) {} };
     if (!on || !gifts.length) { clear(); return; }
     const names = gifts.map((g) => ({ n: String(g.st.name).trim(), info: g.info })).sort((a, b) => b.n.length - a.n.length);
     const isL = (c) => !!c && /[\p{L}]/u.test(c);
     let busy = false, tm = 0;
     const scan = () => {
       busy = true; clear(); const ranges = [];
-      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let tn;
+      const scope = findScope(); if (!scope) { setTimeout(() => { busy = false; }, 0); return; }
+      let walkRoot = scope.querySelector('[data-fl="stats-giveback"]');
+      while (walkRoot && walkRoot.parentElement && walkRoot.parentElement !== scope) walkRoot = walkRoot.parentElement;
+      if (!walkRoot) walkRoot = scope;
+      const w = document.createTreeWalker(walkRoot, NodeFilter.SHOW_TEXT); let tn;
       while ((tn = w.nextNode())) {
         const v = tn.nodeValue; if (!v || v.length < 3) continue; const par = tn.parentElement; if (!par || par.closest("select,option,input,textarea,script,style")) continue;
+        let hit = false;
         for (const x of names) {
           let k = v.indexOf(x.n); while (k >= 0 && (isL(v[k - 1]) || isL(v[k + x.n.length]))) k = v.indexOf(x.n, k + 1); if (k < 0) continue;
           const own = [...par.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join("").trim();
           if (own.length <= x.n.length + 6) { par.setAttribute("data-fl-gift", "1"); if (!par.getAttribute("title")) { par.setAttribute("title", x.info); par.setAttribute("data-fl-gift-t", "1"); } }
           else { try { const r = new Range(); r.setStart(tn, k); r.setEnd(tn, k + x.n.length); ranges.push(r); } catch (e) {} }
-          break;
+          hit = true; break;
+        }
+        if (!hit) {
+          const full = par.textContent || "";
+          for (const x of names) {
+            let k = full.indexOf(x.n); while (k >= 0 && (isL(full[k - 1]) || isL(full[k + x.n.length]))) k = full.indexOf(x.n, k + 1); if (k < 0) continue;
+            par.setAttribute("data-fl-gift", "1"); if (!par.getAttribute("title")) { par.setAttribute("title", x.info); par.setAttribute("data-fl-gift-t", "1"); }
+            break;
+          }
         }
       }
       try { if (ranges.length && window.Highlight && CSS.highlights) CSS.highlights.set("fl-gift", new Highlight(...ranges)); } catch (e) {}
       setTimeout(() => { busy = false; }, 0);
     };
     scan(); const mo = new MutationObserver(() => { if (busy) return; clearTimeout(tm); tm = setTimeout(scan, 120); });
-    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    mo.observe(obs, { childList: true, subtree: true, characterData: true });
     return () => { mo.disconnect(); clearTimeout(tm); clear(); };
   }, [on, gifts]);
   return h("span", { ref, style: { display: "inline-flex", alignItems: "center" } },
-    h("style", null, "[data-fl-gift]{background-image:repeating-linear-gradient(135deg,rgba(245,197,66,.30) 0 2px,rgba(245,197,66,.07) 2px 7px)!important;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(245,197,66,.6);padding:1px 6px;flex:0 1 auto!important;width:fit-content;max-width:100%;margin-right:auto;text-shadow:0 1px 2px #000}[data-fl-gift]::before{content:'🎁 '}::highlight(fl-gift){background-color:rgba(245,197,66,.35);color:#FDE68A;text-decoration:underline dashed rgba(245,197,66,.9)}"),
-    h("button", { "data-fl": "gift-hatch", onClick: () => { const v = !on; setOn(v); try { localStorage.setItem("fl-gift-hatch", v ? "1" : "0"); } catch (e) {} }, title: on ? "Nu mai hașura" : "Hașurează numele elevilor care au primit lecții sau module gratuite", style: { background: on ? "rgba(245,197,66,0.16)" : "#141026", border: `1px solid ${on ? "rgba(245,197,66,0.6)" : "#2A2446"}`, borderRadius: 12, padding: "8px 12px", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap", color: on ? "#FDE68A" : "#C7C8E0" } }, on ? `🎁 Hașurat: ${roNum(gifts.length, "elev", "elevi")}` : "🎁 Hașurează gratuitățile"));
+    h("style", null, "[data-fl-gift]{background-image:repeating-linear-gradient(135deg,rgba(245,197,66,.30) 0 2px,rgba(245,197,66,.07) 2px 7px)!important;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(245,197,66,.6);padding:1px 6px;flex:0 1 auto!important;width:fit-content;max-width:100%;margin-right:auto;color:transparent!important;text-shadow:none!important}[data-fl-gift]::before{content:'🎁 '}::highlight(fl-gift){background-color:rgba(245,197,66,.85);color:transparent}"),
+    h("button", { "data-fl": "gift-hatch", onClick: () => { const v = !on; setOn(v); try { localStorage.setItem("fl-gift-hatch", v ? "1" : "0"); } catch (e) {} }, title: on ? "Nu mai hașura" : "Hașurează numele elevilor care au primit lecții, module gratuite sau burse", style: { background: on ? "rgba(245,197,66,0.16)" : "#141026", border: `1px solid ${on ? "rgba(245,197,66,0.6)" : "#2A2446"}`, borderRadius: 12, padding: "8px 12px", fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap", color: on ? "#FDE68A" : "#C7C8E0" } }, on ? `🎁 Hașurat: ${roNum(gifts.length, "elev", "elevi")}` : "🎁 Hașurează gratuitățile"));
 }
 function StatWho({ rows, empty, onOpen, max }) {
   const h = React.createElement; const [all, setAll] = React.useState(false);
@@ -23665,7 +23680,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.812";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.813";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

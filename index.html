@@ -21572,6 +21572,26 @@ function flRunInterp(a, b, now) {
   if (x < 0) x = 0; if (x > FL_RUN_LEN) x = FL_RUN_LEN;
   return { x, y: b.y };
 }
+// Incadrarea scenei (960x540) in cutia REALA a containerului: scale-to-fit,
+// centrata, niciodata mai mare decat cutia (v876: in peisaj scena depasea
+// ecranul, in portret ramanea o banda ingusta sus). boxW/boxH se masoara pe
+// elementul container, nu se presupune viewportul (in previzualizarea
+// profesorului cutia e redusa de banner).
+function flRunFit(boxW, boxH) {
+  const w0 = Math.max(0, Math.floor(boxW || 0)), h0 = Math.max(0, Math.floor(boxH || 0));
+  if (!w0 || !h0) return { w: 0, h: 0, scale: 0 };
+  const scale = Math.min(w0 / 960, h0 / 540);
+  return { w: Math.floor(960 * scale), h: Math.floor(540 * scale), scale };
+}
+// Punct din coordonatele scenei (960x540) -> coordonatele cutiei si invers
+// (dus-intors = identitate). Controalele sunt butoane DOM in interiorul scenei,
+// deci browserul mapeaza atingerile; functia e folosita de teste ca sa dovedeasca
+// geometric ca scena + controalele incap in cutie in ambele orientari.
+function flRunMapPoint(fit, boxW, boxH, x, y, inverse) {
+  const ox = (boxW - fit.w) / 2, oy = (boxH - fit.h) / 2;
+  if (inverse) return { x: (x - ox) / fit.scale, y: (y - oy) / fit.scale };
+  return { x: ox + x * fit.scale, y: oy + y * fit.scale };
+}
 // Clasament de competitie standard "1224", dupa distanta, apoi timpul de sosire.
 function flRunRank(players) {
   const arr = players.slice().sort((p, q) => (q.dist - p.dist) || ((p.finishedAt || 1e18) - (q.finishedAt || 1e18)));
@@ -21801,6 +21821,10 @@ function FlAuraRunPlay({ student, onClose }) {
   const [period, setPeriod] = React.useState(500); // degradare 2 Hz -> 1 Hz la erori de scriere
   const [portrait, setPortrait] = React.useState(false);
   const canvasRef = React.useRef(null);
+  const stageRef = React.useRef(null);
+  const [fit, setFit] = React.useState({ w: 0, h: 0 });
+  const playersRef = React.useRef([]);
+  const studentRef = React.useRef(student); studentRef.current = student;
   const physRef = React.useRef({ x: 0, y: 0, vx: 0, vy: 0, onGround: true, dir: 1, t: 0, boostUntil: 0, slowUntil: 0 });
   const inpRef = React.useRef({ left: false, right: false, jump: false });
   const gameRef = React.useRef(null); gameRef.current = game;
@@ -21820,6 +21844,7 @@ function FlAuraRunPlay({ student, onClose }) {
     const u2 = flQuestSub(db.collection(QUEST_COL).where("qkey", "==", key).where("kind", "==", "player").limit(120), (snap) => {
       const now = Date.now(); const list = snap.docs.map((d) => d.data());
       list.forEach((p) => { if (p.sid === student.id) return; const cur = snapsRef.current[p.sid] || {}; snapsRef.current[p.sid] = { a: cur.b || null, b: { x: p.x || 0, y: p.y || 0, vx: p.vx || 0, at: now } }; });
+      playersRef.current = list;
       setPlayers(list);
     }, () => {});
     return () => { u1 && u1(); u2 && u2(); };
@@ -21899,13 +21924,24 @@ function FlAuraRunPlay({ student, onClose }) {
       const camX = Math.max(0, Math.min(FL_RUN_LEN - 900, p.x - 320));
       if (lv) {
         flRunDrawWorld(ctx, cv.width, cv.height, lv, camX, S.lootIdx, nowMs);
-        players.forEach((pl) => { if (pl.sid === student.id) return; const s = snapsRef.current[pl.sid]; const pos = s && s.b ? flRunInterp(s.a, s.b, Date.now()) : { x: pl.x || 0, y: pl.y || 0 }; flRunDrawChar(ctx, cv.width, cv.height, camX, pos.x, pos.y, pl.wc, pl.name, pl.dir || 1, false); });
-        flRunDrawChar(ctx, cv.width, cv.height, camX, p.x, p.y, student.wcAvatar, flFirstName(student.name), p.dir, true);
+        playersRef.current.forEach((pl) => { if (pl.sid === studentRef.current.id) return; const s = snapsRef.current[pl.sid]; const pos = s && s.b ? flRunInterp(s.a, s.b, Date.now()) : { x: pl.x || 0, y: pl.y || 0 }; flRunDrawChar(ctx, cv.width, cv.height, camX, pos.x, pos.y, pl.wc, pl.name, pl.dir || 1, false); });
+        flRunDrawChar(ctx, cv.width, cv.height, camX, p.x, p.y, studentRef.current.wcAvatar, flFirstName(studentRef.current.name), p.dir, true);
       } else { ctx.fillStyle = "#17122A"; ctx.fillRect(0, 0, cv.width, cv.height); ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui"; ctx.textAlign = "center"; ctx.fillText("Se încarcă jocul…", cv.width / 2, cv.height / 2); }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [players]);
+  }, []);
+  // Masurarea cutiei reale a scenei (v876): scena se incadreaza scale-to-fit in
+  // spatiul ramas efectiv, oricare ar fi el (ecran intreg sau previzualizare).
+  React.useEffect(() => {
+    const el = stageRef.current; if (!el) return;
+    const measure = () => { const r = flRunFit(el.clientWidth || 0, el.clientHeight || 0); setFit((f) => (f.w === r.w && f.h === r.h ? f : r)); };
+    measure();
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined") { ro = new ResizeObserver(measure); ro.observe(el); }
+    window.addEventListener("resize", measure);
+    return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", measure); };
+  }, []);
   // Tastatura + orientare
   React.useEffect(() => {
     const dn = (e) => { if (e.key === "ArrowLeft") inpRef.current.left = true; if (e.key === "ArrowRight") inpRef.current.right = true; if (e.key === "ArrowUp" || e.key === " ") { inpRef.current.jump = true; setTimeout(() => { inpRef.current.jump = false; }, 120); } };
@@ -21933,7 +21969,7 @@ function FlAuraRunPlay({ student, onClose }) {
   const hold = (k) => ({ onPointerDown: (e) => { e.preventDefault(); inpRef.current[k] = true; if (k === "jump") setTimeout(() => { inpRef.current.jump = false; }, 130); }, onPointerUp: () => { if (k !== "jump") inpRef.current[k] = false; }, onPointerLeave: () => { if (k !== "jump") inpRef.current[k] = false; }, onContextMenu: (e) => e.preventDefault() });
   const bigBtn = { width: 72, height: 72, borderRadius: "50%", border: "2px solid #F5C542", background: "rgba(23,18,42,0.75)", color: "#fff", fontSize: 26, fontWeight: 900, touchAction: "none", userSelect: "none", cursor: "pointer" };
   return h("div", { style: { position: "fixed", inset: 0, background: "#12102A", zIndex: 330, overflowY: "auto", padding: 10 } },
-    h("div", { style: { maxWidth: 980, margin: "0 auto", color: "#E7E4F5" } },
+    h("div", { style: { maxWidth: 980, margin: "0 auto", color: "#E7E4F5", display: "flex", flexDirection: "column", height: "100%" } },
       h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" } },
         h("div", { style: { fontWeight: 900, fontSize: 17 } }, "🏃 Super Aura Run"),
         h("div", { style: { fontSize: 13, color: "#B9B4D6" } }, "⭐ ", S.stars, " · 🎒 ", S.loot.length, myPlace ? " · Locul tău: " + myPlace : ""),
@@ -21943,19 +21979,21 @@ function FlAuraRunPlay({ student, onClose }) {
         S.finishedAt && !ended && h("div", { style: { fontSize: 13, color: "#4ADE80", fontWeight: 800 } }, "🏁 Ai terminat!"),
         h("button", { onClick: onClose, style: { marginLeft: "auto", background: "#2E2850", color: "#fff", border: "1px solid #4C3A7D", borderRadius: 10, padding: "8px 14px", fontWeight: 700, cursor: "pointer" } }, "✕ Ieși")),
       portrait && h("div", { style: { marginTop: 8, background: "#7C2D12", color: "#fff", borderRadius: 10, padding: "8px 12px", fontSize: 13, fontWeight: 700 } }, "🔄 Întoarce telefonul pe orizontală — jocul se vede mai bine în peisaj."),
-      h("div", { style: { position: "relative", marginTop: 10 } },
-        h("canvas", { ref: canvasRef, width: 960, height: 540, style: { width: "100%", borderRadius: 14, border: "1px solid #3B2E63", background: "#17122A", display: "block" } }),
+      h("div", { ref: stageRef, style: { flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center", marginTop: 10 } },
+        h("div", { style: { position: "relative", flex: "none", width: fit.w ? fit.w : "100%", height: fit.h ? fit.h : undefined } },
+        h("canvas", { ref: canvasRef, width: 960, height: 540, style: { width: "100%", height: "100%", boxSizing: "border-box", borderRadius: 14, border: "1px solid #3B2E63", background: "#17122A", display: "block" } }),
         !ended && h("div", { style: { position: "absolute", left: 10, right: 10, bottom: 10, display: "flex", justifyContent: "space-between", pointerEvents: "none" } },
           h("div", { style: { display: "flex", gap: 10, pointerEvents: "auto" } },
             h("button", { ...hold("left"), style: bigBtn }, "◀"),
             h("button", { ...hold("right"), style: bigBtn }, "▶")),
-          h("button", { ...hold("jump"), style: { ...bigBtn, width: 84, height: 84, background: "rgba(245,197,66,0.85)", color: "#17122A" } }, "SARI")),
+          h("button", { ...hold("jump"), style: { ...bigBtn, width: 84, height: 84, background: "rgba(245,197,66,0.85)", color: "#17122A", pointerEvents: "auto" } }, "SARI")),
         q && h("div", { style: { position: "absolute", inset: 0, background: "rgba(10,8,24,0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 } },
           h("div", { style: { background: "#1D1836", border: "2px solid #F5C542", borderRadius: 16, padding: 18, maxWidth: 520, width: "100%" } },
             h("div", { style: { fontSize: 15, fontWeight: 700, marginBottom: 6 } }, "❓ ", q.served.text),
             sup === "abc" && h("button", { onClick: () => flRunSpeak(q.item.kind === "hear" && q.item.say ? q.item.say : q.served.text), style: { background: "#2E2850", color: "#fff", border: "1px solid #4C3A7D", borderRadius: 8, padding: "6px 12px", cursor: "pointer", marginBottom: 8 } }, "🔊 Ascultă întrebarea"),
             q.served.options.map((o) => h("button", { key: o.t, onClick: () => answer(o), disabled: q.picked !== null, style: { display: "block", width: "100%", textAlign: "left", margin: "6px 0", padding: "12px 14px", borderRadius: 10, border: "1px solid #4C3A7D", cursor: "pointer", fontSize: 15, fontWeight: 700, background: q.picked === null ? "#2E2850" : o.ok ? "#22A06B" : q.picked === o.t ? "#B4453C" : "#2E2850", color: "#fff" } }, o.t)),
             q.picked !== null && h("div", { style: { marginTop: 8, fontSize: 13.5, color: q.ok ? "#4ADE80" : "#F5C542" } }, q.ok ? "⭐ Corect! Ai primit un impuls de viteză." : "Greșeala e informație: " + q.served.word)))),
+        ),
       ended && h("div", { style: { marginTop: 12, background: "#1D1836", borderRadius: 12, padding: 16 } },
         h("div", { style: { fontWeight: 900, fontSize: 16 } }, "🏁 Runda s-a încheiat", myPlace ? " — locul " + myPlace : ""),
         h("div", { style: { fontSize: 13.5, color: "#B9B4D6", marginTop: 4 } }, "⭐ ", S.stars, " stele · ✓ ", S.correct, "/", S.answered, " răspunsuri. Prada ta din prototip (doar trofee de afișare):"),
@@ -25351,7 +25389,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.853";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.854";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

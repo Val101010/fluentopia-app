@@ -8384,16 +8384,79 @@ function FlXmPantry({ items, onPick, pickLabel, filter, empty }) {
   if (!ks.length) return h("div", { style: { fontSize: 13, color: "#A9A5C4", padding: "6px 2px" } }, empty || "Cămara e goală. Gătește ceva în bucătărie sau construiește o jucărie în atelier!");
   return h("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } }, ks.map((k) => h("button", { key: k, "data-fl": "xm-pantry-" + k, disabled: !onPick, onClick: () => onPick && onPick(k), title: FL_XM_ITEMS[k].en, style: { display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 12, border: "1px solid #3A3360", background: "#151225", color: "#fff", fontWeight: 800, fontSize: 13.5, cursor: onPick ? "pointer" : "default" } }, h(FlXmIcon, { k, size: 22 }), h("span", null, items[k]), h("span", { style: { color: "#A9A5C4", fontWeight: 600, fontSize: 12 } }, FL_XM_ITEMS[k].ro), onPick && pickLabel && h("span", { style: { color: "#F5C542" } }, pickLabel))));
 }
-function FlXmSantaLetter({ X, act }) {
+const FL_XM_LETTER_STARTERS = [
+  { id: "greet", label: "👋 Salutul", items: [{ t: "Dear Santa,", ins: "Dear Santa,\n" }, { t: "Hello, Santa!" }] },
+  { id: "me", label: "🧒 Despre mine", items: [{ t: "My name is …" }, { t: "I am … years old." }, { t: "I live in …" }, { t: "I go to school." }] },
+  { id: "year", label: "📅 Anul acesta", items: [{ t: "This year I was good." }, { t: "I helped my mum." }, { t: "I helped my dad." }, { t: "I worked hard at school." }, { t: "I was kind to my friends." }] },
+  { id: "wish", label: "🎁 Dorințele mele", items: [{ t: "I wish for …" }, { t: "I would love a …" }, { t: "My dream present is …" }] },
+  { id: "promise", label: "🤞 Promisiunile mele", items: [{ t: "I promise to …" }, { t: "Next year I will …" }, { t: "I will be good." }] },
+  { id: "bye", label: "❤️ Mulțumiri și final", items: [{ t: "Thank you, Santa!" }, { t: "Love, …" }, { t: "Merry Christmas!" }] }
+];
+const FL_XM_WORD_MAP = [
+  { id: "presents", icon: "🎁", label: "Cadouri", color: "#F59E0B", words: ["bike", "book", "doll", "ball", "teddy bear", "puzzle", "game", "train", "kite", "robot"] },
+  { id: "feelings", icon: "❤️", label: "Sentimente", color: "#F472B6", words: ["happy", "kind", "good", "brave", "proud", "thankful", "excited", "friendly", "helpful", "loved"] },
+  { id: "family", icon: "👨‍👩‍👧", label: "Familie", color: "#60A5FA", words: ["mum", "dad", "grandma", "grandpa", "sister", "brother", "baby", "family", "friend", "teacher"] },
+  { id: "school", icon: "🏫", label: "Școală", color: "#34D399", words: ["school", "pencil", "read", "write", "draw", "learn", "sing", "play", "count", "story"] },
+  { id: "wishes", icon: "⭐", label: "Dorințe", color: "#A78BFA", words: ["wish", "dream", "hope", "magic", "star", "surprise", "believe", "gift", "joy", "wonder"] },
+  { id: "christmas", icon: "🎄", label: "Crăciun", color: "#F87171", words: ["Christmas", "tree", "snow", "reindeer", "sleigh", "bells", "lights", "cookies", "milk", "North Pole"] }
+];
+function flXmInsertText(cur, ins, s, e) {
+  cur = String(cur == null ? "" : cur); ins = String(ins == null ? "" : ins);
+  if (s == null || e == null) { s = cur.length; e = cur.length; }
+  s = Math.max(0, Math.min(cur.length, s | 0)); e = Math.max(0, Math.min(cur.length, e | 0));
+  if (e < s) { const tmp = s; s = e; e = tmp; }
+  const before = cur.slice(0, s), after = cur.slice(e);
+  let piece = ins;
+  if (before && !/\s$/.test(before) && !/^[\s,.!?;:]/.test(piece)) piece = " " + piece;
+  const sentStart = !before.trim() || /[.!?]\s*$/.test(before) || /\n\s*$/.test(before);
+  if (sentStart) { const m = piece.match(/^(\s*)([a-z])/); if (m) piece = m[1] + m[2].toUpperCase() + piece.slice(m[0].length); }
+  let caretIn = piece.length;
+  const ph = piece.indexOf("…");
+  if (ph >= 0) { piece = piece.slice(0, ph) + piece.slice(ph + 1); caretIn = ph; }
+  if (after && !/^\s/.test(after) && !/\s$/.test(piece)) piece += " ";
+  const room = 800 - (before.length + after.length);
+  if (room <= 0) return { text: cur, caret: s };
+  if (piece.length > room) { piece = piece.slice(0, room); if (caretIn > piece.length) caretIn = piece.length; }
+  return { text: before + piece + after, caret: before.length + caretIn };
+}
+function FlXmSantaLetter({ X, act, sup }) {
   const h = React.createElement; const cur = (X.santaLetter && X.santaLetter.text) || ""; const [t, setT] = React.useState(cur);
   React.useEffect(() => { setT((X.santaLetter && X.santaLetter.text) || ""); }, [cur]);
   const locked = flXmLock();
+  const taRef = React.useRef(null);
+  const [mapOpen, setMapOpen] = React.useState(true);
+  const big = sup === "abc";
+  const say = (txt) => { try { flSpeakParts([{ t: String(txt || "").replace(/…/g, " ").replace(/\s+/g, " ").trim(), lang: "en" }]); } catch (e) {} };
+  const insert = (ins) => { const el = taRef.current; const r = flXmInsertText(t, ins, el ? el.selectionStart : null, el ? el.selectionEnd : null); if (r.text !== t) setT(r.text); setTimeout(() => { try { const n = taRef.current; if (n) { n.focus(); n.setSelectionRange(r.caret, r.caret); } } catch (e) {} }, 30); };
+  const chip = (disp, ins, key) => h("span", { key, style: { display: "inline-flex", alignItems: "center", background: "#241D45", border: "1px solid #4A3F7F", borderRadius: 999, overflow: "hidden" } },
+    h("button", { "data-fl": "xm-letter-starter", onClick: () => insert(ins), style: { background: "none", border: "none", color: "#FFF7E0", fontWeight: 700, fontSize: big ? 18 : 14.5, padding: big ? "11px 6px 11px 14px" : "7px 4px 7px 11px", cursor: "pointer", fontFamily: "Georgia,serif" } }, disp),
+    h("button", { "data-fl": "xm-letter-say", "aria-label": "Ascultă în engleză", onClick: () => say(disp), style: { background: "none", border: "none", fontSize: big ? 19 : 15, padding: big ? "11px 12px 11px 2px" : "7px 9px 7px 1px", cursor: "pointer" } }, "🔊"));
+  const bubble = (w, key, rot) => h("span", { key, style: { display: "inline-flex", alignItems: "center", background: "rgba(255,255,255,.10)", border: "1.5px solid rgba(255,255,255,.35)", borderRadius: 999, transform: "rotate(" + rot + "deg)" } },
+    h("button", { "data-fl": "xm-letter-word", onClick: () => insert(w), style: { background: "none", border: "none", color: "#fff", fontWeight: 800, fontSize: big ? 18 : 14.5, padding: big ? "10px 5px 10px 13px" : "6px 3px 6px 10px", cursor: "pointer" } }, w),
+    h("button", { "data-fl": "xm-letter-say", "aria-label": "Ascultă în engleză", onClick: () => say(w), style: { background: "none", border: "none", fontSize: big ? 17 : 13.5, padding: big ? "10px 11px 10px 1px" : "6px 8px 6px 0", cursor: "pointer" } }, "🔊"));
+  const startersBlock = h("div", { "data-fl": "xm-letter-starters", style: { margin: "2px 0 10px" } },
+    h("div", { style: { fontSize: 13, fontWeight: 800, color: "#FDE68A", marginBottom: 6 } }, "✍️ Începuturi de propoziții în engleză — atinge unul și continuă tu scrisoarea:"),
+    FL_XM_LETTER_STARTERS.map((g) => h("div", { key: g.id, style: { marginBottom: 7 } },
+      h("div", { style: { fontSize: 12, fontWeight: 800, color: "#A9A5C4", marginBottom: 4 } }, g.label),
+      h("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } }, g.items.map((it, ii) => chip(it.t, it.ins || it.t, g.id + ii))))));
+  const wordMap = h("div", { "data-fl": "xm-letter-wordmap", style: { margin: "12px 0 4px", background: "#100C20", border: "1px solid #2E2850", borderRadius: 16, padding: 12 } },
+    h("div", { style: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 } },
+      h("div", null, h("div", { style: { fontWeight: 900, fontSize: big ? 18 : 15.5, color: "#FDE68A" } }, "🗺️ Harta cuvintelor"), h("div", { style: { fontSize: 12.5, color: "#C9C3E8", marginTop: 2, lineHeight: 1.45 } }, "Călătorește pe hartă, atinge un cuvânt și el sare în scrisoarea ta.")),
+      h("button", { "data-fl": "xm-letter-map-toggle", onClick: () => setMapOpen(!mapOpen), style: { background: "#241D45", border: "1px solid #4A3F7F", color: "#fff", borderRadius: 999, padding: big ? "10px 14px" : "6px 11px", fontWeight: 800, fontSize: big ? 15 : 12.5, cursor: "pointer", whiteSpace: "nowrap" } }, mapOpen ? "Ascunde ▲" : "Arată ▼")),
+    mapOpen && h("div", null,
+      h("svg", { viewBox: "0 0 600 40", "aria-hidden": true, style: { width: "100%", height: 34, display: "block", margin: "4px 0 2px" } },
+        h("path", { d: "M8 26 C 90 6, 160 38, 250 20 S 430 4, 505 22 S 580 30, 594 18", fill: "none", stroke: "#8A86A8", strokeWidth: 2.5, strokeDasharray: "1 7", strokeLinecap: "round" }),
+        FL_XM_WORD_MAP.map((c, i) => h("circle", { key: c.id, cx: 30 + i * 108, cy: i % 2 ? 27 : 15, r: 8, fill: c.color, stroke: "#0F0C1C", strokeWidth: 2 }))),
+      h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10 } },
+        FL_XM_WORD_MAP.map((c) => h("div", { key: c.id, style: { border: "2px dashed " + c.color, background: c.color + "14", borderRadius: 16, padding: "9px 10px 11px" } },
+          h("div", { style: { fontWeight: 900, fontSize: big ? 17 : 14.5, color: c.color, marginBottom: 7 } }, c.icon + " " + c.label),
+          h("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } }, c.words.map((w, wi) => bubble(w, c.id + wi, wi % 2 ? 1.6 : -1.6))))))));
   return h("div", { "data-fl": "xm-santa-letter", style: { background: "#151225", border: "1px solid #2E2850", borderRadius: 16, padding: 14, marginBottom: 12 } },
     h("div", { style: { fontWeight: 900, fontSize: 17, color: "#FDE68A", marginBottom: 4 } }, "✉️ Scrisoarea ta pentru Moș Crăciun"),
     h("div", { style: { fontSize: 13.5, color: "#C9C3E8", marginBottom: 10, lineHeight: 1.5 } }, "Asta nu e scrisoarea de Secret Santa pentru colegul tău, ci scrisoarea TA pentru Moș Crăciun. Scrie-i ce îți dorești, ce bun ai făcut anul acesta și ce îi promiți. O poți scrie și schimba oricând până pe 24 decembrie, la ora 22:00. Profesorul tău o poate citi. 🎅"),
     locked ? h("div", null, h("div", { style: { fontSize: 13.5, color: "#FDE68A", marginBottom: 8 } }, "🛷 Scrisorile au plecat deja cu sania lui Moș Crăciun."), cur ? h("div", { style: { background: "#FFFBF0", color: "#3B1D0A", borderRadius: 12, padding: "10px 14px", fontFamily: "Georgia,serif", fontSize: 15, lineHeight: 1.5, whiteSpace: "pre-wrap" } }, cur) : h("div", { style: { fontSize: 13.5, color: "#A9A5C4" } }, "Nu ai scris nicio scrisoare pentru Moș Crăciun."))
-      : h("div", null, h("textarea", { "data-fl": "xm-santa-letter-text", value: t, onChange: (e) => setT(e.target.value.slice(0, 800)), rows: 6, placeholder: "Dragă Moș Crăciun, …", style: { width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 12, border: "1px solid #3A3360", background: "#0F0C1C", color: "#fff", fontSize: 15, fontFamily: "Georgia,serif", margin: "6px 0" } }),
-        t !== cur && h("button", { "data-fl": "xm-santa-letter-save", onClick: () => act("santaLetter", { text: t }), style: { padding: "10px 16px", borderRadius: 12, border: "none", background: "#F5C542", color: "#2A1400", fontWeight: 900, cursor: "pointer" } }, "💾 Pune scrisoarea în cutia poștală a lui Moș Crăciun")));
+      : h("div", null, startersBlock, h("textarea", { "data-fl": "xm-santa-letter-text", ref: taRef, value: t, onChange: (e) => setT(e.target.value.slice(0, 800)), rows: 6, placeholder: "Dragă Moș Crăciun, …", style: { width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 12, border: "1px solid #3A3360", background: "#0F0C1C", color: "#fff", fontSize: 15, fontFamily: "Georgia,serif", margin: "6px 0" } }),
+        t !== cur && h("button", { "data-fl": "xm-santa-letter-save", onClick: () => act("santaLetter", { text: t }), style: { padding: "10px 16px", borderRadius: 12, border: "none", background: "#F5C542", color: "#2A1400", fontWeight: 900, cursor: "pointer" } }, "💾 Pune scrisoarea în cutia poștală a lui Moș Crăciun"), wordMap));
 }
 function FlXmFactory({ student, classes, allStudents, onXm, preview, goBank, nowOverride }) {
   const h = React.createElement; const [pst, setPst] = React.useState(student); const me = preview ? pst : student;
@@ -8427,7 +8490,7 @@ function FlXmFactory({ student, classes, allStudents, onXm, preview, goBank, now
         h(FlXmSanta, { me, to, X, sealed, act, goBank, preview, fnTo }));
     }
   }
-  if (sec === "letter") body = h(FlXmSantaLetter, { X, act });
+  if (sec === "letter") body = h(FlXmSantaLetter, { X, act, sup: flSupportMode(me) });
   if (sec === "eve") {
     const E = X.eve; const open = ph === "eve" || ph === "night";
     const plate = (to, img, title, filter, emptyTxt) => h("div", { style: { ...box, padding: 0, overflow: "hidden" } }, h("div", { style: { position: "relative" } }, h("img", { src: img, alt: "", style: { width: "100%", display: "block", height: 240, objectFit: "cover", background: "#0B1240" } }), h("div", { style: { position: "absolute", left: 0, right: 0, bottom: 0, padding: "24px 12px 10px", background: "linear-gradient(0deg,rgba(0,0,0,.8),transparent)", fontWeight: 900, fontSize: 17 } }, title)),
@@ -26829,7 +26892,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.859";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.860";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

@@ -20794,8 +20794,13 @@ function FlToolFolder({ folder, tools, labels, onRun, onClose }) {
         list.map((t) => h("button", { key: t.id, onClick: () => onRun(t), style: { display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "12px 12px", borderRadius: 12, border: "1px solid #2E2850", background: "#0F0C1C", color: "#E4E2F5", fontSize: 13, fontWeight: 700, cursor: "pointer", lineHeight: 1.3 } }, h("span", { style: { fontSize: 22, flexShrink: 0 } }, t.icon), h("span", { style: { flex: 1 } }, labels[t.id] || t.label), t.badge > 0 && h("span", { style: { background: "#EC1E8F", color: "#fff", borderRadius: 999, padding: "1px 7px", fontSize: 10, fontWeight: 800 } }, t.badge)))),
       !list.length && h("div", { style: { fontSize: 13, color: "#8A86A8", padding: 10 } }, "Nu am găsit nimic.")));
 }
-// ===== v861: Rotorul de unelte (vedere alternativa la lista din Unelte profesor) =====
-// Ajutoare pure (testabile): unghiurile sunt in grade, 0 = sus, sens orar.
+// ===== v862: CRYPTEX — vederea Rotor din Unelte profesor (inlocuieste inelul v861) =====
+// Cilindru vertical de inele orizontale care se invartesc in jurul axei verticale
+// (rotateY/translateZ pe fiecare inel). Aceleasi intrari ca lista (orderedTools),
+// aceeasi dispecerizare prin onRun. O unealta porneste DOAR din pozitia din fata:
+// apasand placuta din fata sau bara aurie a inelului; o placuta laterala, apasata,
+// vine intai in fata. Fata fiecarui inel e marcata de cadrul auriu.
+// Ajutoare pure (testabile): unghiurile sunt in grade; unealta i sta la i*pas+rot.
 function flRotorFront(rot, n) {
   if (!n || n < 1) return -1;
   const step = 360 / n;
@@ -20807,118 +20812,144 @@ function flRotorSnap(rot, n) {
   const step = 360 / n;
   return Math.round(rot / step) * step;
 }
-function flRotorAngleOf(x, y, cx, cy) {
-  return Math.atan2(x - cx, -(y - cy)) * 180 / Math.PI;
+// Gruparea pe inele: transe echilibrate din ordinea listei, cel mult maxN pe inel,
+// fiecare unealta exact o data, ordinea pastrata.
+function flCryptexRings(tools, maxN) {
+  const list = tools || [];
+  const per = Math.max(1, maxN || 8);
+  if (!list.length) return [];
+  const ringCount = Math.ceil(list.length / per);
+  const base = Math.floor(list.length / ringCount), extra = list.length % ringCount;
+  const rings = [];
+  let i = 0;
+  for (let r = 0; r < ringCount; r++) {
+    const size = base + (r < extra ? 1 : 0);
+    rings.push(list.slice(i, i + size));
+    i += size;
+  }
+  return rings;
 }
-// Inel-carusel: butoanele-icoana stau pe un cerc si raman DREPTE (nu rotim textul);
-// cea din fata (sus) e mare si aurie, celelalte se micsoreaza spre spate.
-// Centrul arata numele complet al uneltei din fata si o lanseaza la apasare.
-// Consuma aceleasi intrari ca lista (orderedTools) si acelasi onRun.
 function FlToolsRotor({ tools, labels, cat, mode, onRun }) {
   const h = React.createElement;
-  const [rot, setRot] = React.useState(0);
+  const rings = flCryptexRings(tools, 8);
+  const [rots, setRots] = React.useState([]);
   const [paused, setPaused] = React.useState(false);
-  const [anim, setAnim] = React.useState(false);
-  const wheelRef = React.useRef(null);
+  const [animR, setAnimR] = React.useState(-1);
   const dragRef = React.useRef(null);
   const suppressRef = React.useRef(false);
+  const stageRefs = React.useRef([]);
   const stateRef = React.useRef({});
-  const rotRef = React.useRef(0);
-  rotRef.current = rot;
-  const n = tools.length;
-  stateRef.current = { n, mode };
+  stateRef.current = { rings, mode };
   const reduced = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const front = flRotorFront(rot, n);
-  const frontTool = front >= 0 ? tools[front] : null;
+  const getRot = (r) => rots[r] || 0;
+  const setRot = (r, v) => setRots((prev) => { const next = prev.slice(); next[r] = typeof v === "function" ? v(prev[r] || 0) : v; return next; });
 
   React.useEffect(() => { setPaused(false); }, [mode]);
 
-  // Rotatie automata lenta; oprita la pauza, la miscare redusa sau in mod manual.
+  // Automat: toate inelele se invartesc incet, in sensuri alternante (ca un cryptex);
+  // oprit la pauza, la miscare redusa sau in mod manual.
   React.useEffect(() => {
-    if (mode !== "auto" || paused || reduced || n < 2) return undefined;
+    if (mode !== "auto" || paused || reduced || !rings.length) return undefined;
     let raf = 0, last = null;
     const tick = (ts) => {
       if (last == null) last = ts;
       const dt = Math.min(120, ts - last); last = ts;
-      setRot((r) => r + dt * 0.009); // ~9 grade pe secunda: o tura in ~40 s
+      setRots((prev) => stateRef.current.rings.map((_, r) => (prev[r] || 0) + dt * 0.009 * (r % 2 === 0 ? 1 : -1))); // ~9 grade pe secunda
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [mode, paused, reduced, n]);
+  }, [mode, paused, reduced, rings.length]);
 
-  // Rotita mouse-ului: un pas per crestatura (ascultator nativ, ne-pasiv, ca sa putem opri derularea paginii).
+  // Rotita mouse-ului pe un inel: un pas per crestatura (ascultator nativ, ne-pasiv).
   React.useEffect(() => {
-    const el = wheelRef.current;
-    if (!el) return undefined;
-    const onWheel = (e) => {
-      e.preventDefault();
-      const nn = stateRef.current.n;
-      if (!nn) return;
-      if (stateRef.current.mode === "auto") setPaused(true);
-      setAnim(true);
-      setRot((r) => flRotorSnap(r + (e.deltaY > 0 ? -1 : 1) * (360 / nn), nn)); // jos = unealta urmatoare, ca la derularea listei
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+    stageRefs.current.forEach((el) => {
+      if (!el || el.__flCxWheel) return;
+      el.__flCxWheel = true;
+      el.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const rr = el.__flCxRing;
+        const ring = stateRef.current.rings[rr];
+        if (!ring || !ring.length) return;
+        if (stateRef.current.mode === "auto") setPaused(true);
+        setAnimR(rr);
+        const step = 360 / ring.length;
+        setRot(rr, (cur) => flRotorSnap(cur + (e.deltaY > 0 ? -1 : 1) * step, ring.length)); // jos = unealta urmatoare, ca la lista
+      }, { passive: false });
+    });
+  });
 
-  const centerOf = () => {
-    const el = wheelRef.current;
-    if (!el) return { x: 0, y: 0 };
-    const b = el.getBoundingClientRect();
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
-  };
-  const onPointerDown = (e) => {
+  const onStagePointerDown = (r) => (e) => {
     if (stateRef.current.mode === "auto") setPaused(true);
-    setAnim(false);
-    const c = centerOf();
-    const d = { a: flRotorAngleOf(e.clientX, e.clientY, c.x, c.y), rot: rotRef.current, moved: false };
+    setAnimR(-1);
+    const ring = rings[r];
+    if (!ring || !ring.length) return;
+    const step = 360 / ring.length;
+    const d = { ring: r, x: e.clientX, rot: getRot(r), step, moved: false };
     dragRef.current = d;
     const move = (ev) => {
-      const cc = centerOf();
-      let da = flRotorAngleOf(ev.clientX, ev.clientY, cc.x, cc.y) - d.a;
-      if (da > 180) da -= 360; else if (da < -180) da += 360;
-      if (Math.abs(da) > 2) d.moved = true;
-      if (d.moved) setRot(d.rot + da);
+      const dx = ev.clientX - d.x;
+      if (Math.abs(dx) > 3) d.moved = true;
+      if (d.moved) setRot(r, d.rot + dx * (d.step / 76)); // o latime de placuta trasa = un pas
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       dragRef.current = null;
       if (d.moved) {
-        suppressRef.current = true; // click-ul de dupa tragere nu lanseaza unealta
-        setAnim(true);
-        setRot((r) => flRotorSnap(r, stateRef.current.n));
+        suppressRef.current = true; // click-ul de dupa tragere nu lanseaza si nu muta
+        setAnimR(r);
+        setRot(r, (cur) => flRotorSnap(cur, ring.length));
       }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
-  const runTool = (t) => {
+  const onTileClick = (r, i) => {
     if (suppressRef.current) { suppressRef.current = false; return; }
-    onRun(t);
+    const ring = rings[r];
+    if (!ring || !ring.length) return;
+    const n = ring.length, step = 360 / n;
+    if (i === flRotorFront(getRot(r), n)) { onRun(ring[i]); return; }
+    setAnimR(r);
+    const target0 = -i * step;
+    const k = Math.round((getRot(r) - target0) / 360);
+    setRot(r, target0 + 360 * k);
+  };
+  const onReadoutClick = (r) => {
+    if (suppressRef.current) { suppressRef.current = false; return; }
+    const ring = rings[r];
+    if (!ring || !ring.length) return;
+    onRun(ring[flRotorFront(getRot(r), ring.length)]);
   };
 
-  if (!n) return h("div", { style: { fontSize: 12.5, color: "#8A86A8", padding: "10px 12px" } }, "Nu am găsit nimic.");
-  const R = 41; // raza inelului, in % din diametru
+  if (!tools.length) return h("div", { style: { fontSize: 12.5, color: "#8A86A8", padding: "10px 12px" } }, "Nu am găsit nimic.");
   return h("div", null,
-    h("div", { ref: wheelRef, onPointerDown, style: { position: "relative", width: "100%", maxWidth: 292, minHeight: 250, aspectRatio: "1 / 1", margin: "2px auto", borderRadius: "50%", background: "radial-gradient(circle at 50% 42%, #1D1836 0%, #120E24 68%)", border: "1px solid #2E2850", touchAction: "none", userSelect: "none" } },
-      tools.map((t, i) => {
-        const aDeg = i * 360 / n + rot;
-        const a = aDeg * Math.PI / 180;
-        const x = 50 + R * Math.sin(a), y = 50 - R * Math.cos(a);
-        const isFront = i === front;
-        const cosT = (1 + Math.cos(a)) / 2; // 1 in fata, 0 in spate
-        const sf = isFront ? 50 / 38 : 0.6 + 0.4 * cosT;
-        const size = Math.round(38 * sf);
-        return h("button", { key: t.id, onClick: () => runTool(t), title: labels[t.id] || t.label, style: { position: "absolute", left: x + "%", top: y + "%", transform: "translate(-50%,-50%)", width: size, height: size, borderRadius: "50%", border: "2px solid " + (isFront ? "#F5C542" : (t.highlight ? "#F5C542" : (cat && cat[t.id]) || "#3A3360")), background: isFront ? "linear-gradient(135deg, rgba(245,197,66,0.30), rgba(236,30,143,0.26))" : "#1B1730", fontSize: Math.max(13, Math.round(19 * sf)), cursor: "pointer", opacity: 0.55 + 0.45 * cosT, zIndex: isFront ? 4 : 2 + Math.round(cosT * 1.9), display: "flex", alignItems: "center", justifyContent: "center", padding: 0, transition: anim ? "left .25s ease-out, top .25s ease-out, width .25s ease-out, height .25s ease-out" : "none" } },
-          t.icon,
-          t.badge > 0 && h("span", { style: { position: "absolute", top: -5, right: -7, background: "#EC1E8F", color: "#fff", borderRadius: 999, padding: "0 5px", fontSize: 9.5, fontWeight: 800, lineHeight: 1.5 } }, t.badge));
-      }),
-      frontTool && h("button", { onClick: () => runTool(frontTool), title: labels[frontTool.id] || frontTool.label, style: { position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: "47%", background: "transparent", border: "none", cursor: "pointer", textAlign: "center", zIndex: 1, padding: 4 } },
-        h("div", { style: { fontSize: 30, lineHeight: 1.1 } }, frontTool.icon),
-        h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#F5C542", lineHeight: 1.25, marginTop: 2 } }, labels[frontTool.id] || frontTool.label))),
+    h("div", { style: { textAlign: "center", fontSize: 11, fontWeight: 900, letterSpacing: 3, color: "#F5C542", padding: "2px 0 6px" } }, "🔐 C R Y P T E X"),
+    rings.map((ring, r) => {
+      const n = ring.length, step = 360 / n, rot = getRot(r);
+      const front = flRotorFront(rot, n);
+      const frontTool = ring[front];
+      const R = n < 2 ? 0 : Math.round(38 / Math.tan(Math.PI / n));
+      return h("div", { key: "cx" + r, style: { marginBottom: 10 } },
+        h("div", { ref: (el) => { stageRefs.current[r] = el; if (el) el.__flCxRing = r; }, onPointerDown: onStagePointerDown(r), style: { position: "relative", height: 88, borderRadius: 14, overflow: "hidden", background: "linear-gradient(180deg, #251E45 0%, #171230 42%, #0F0B21 58%, #1E1839 100%)", border: "1px solid #3A3360", boxShadow: "inset 0 1px 0 rgba(245,197,66,0.20), inset 0 -2px 6px rgba(0,0,0,0.65)", perspective: 720, touchAction: "none", userSelect: "none", cursor: "grab" } },
+          h("div", { style: { position: "absolute", inset: 0, transformStyle: "preserve-3d", transform: "rotateY(" + rot + "deg)", transition: animR === r && !reduced ? "transform .28s ease-out" : "none" } },
+            ring.map((t, i) => {
+              let ae = (i * step + rot) % 360; if (ae < 0) ae += 360; if (ae > 180) ae -= 360;
+              const cosT = Math.cos(ae * Math.PI / 180);
+              const isFront = i === front;
+              return h("button", { key: t.id, onClick: () => onTileClick(r, i), title: labels[t.id] || t.label, style: { position: "absolute", left: "50%", top: "50%", width: 76, height: 62, marginLeft: -38, marginTop: -31, transform: "rotateY(" + (i * step) + "deg) translateZ(" + R + "px)", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", borderRadius: 12, border: "2px solid " + (isFront ? "#F5C542" : (cat && cat[t.id]) || "#3A3360"), background: isFront ? "linear-gradient(160deg, rgba(245,197,66,0.34), rgba(30,24,54,0.95))" : "linear-gradient(160deg, #2C2650, #171230)", cursor: "pointer", opacity: 0.25 + 0.75 * Math.max(0, cosT), display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1, padding: "2px 3px" } },
+                h("span", { style: { fontSize: 20, lineHeight: 1.05 } }, t.icon),
+                h("span", { style: { display: "block", fontSize: 8.5, lineHeight: 1.15, maxHeight: 20, overflow: "hidden", textAlign: "center", color: isFront ? "#FDE68A" : "#C7C8E0", fontWeight: isFront ? 800 : 600 } }, labels[t.id] || t.label),
+                t.badge > 0 && h("span", { style: { position: "absolute", top: -5, right: -7, background: "#EC1E8F", color: "#fff", borderRadius: 999, padding: "0 5px", fontSize: 9.5, fontWeight: 800, lineHeight: 1.5 } }, t.badge));
+            })),
+          h("div", { style: { position: "absolute", left: "50%", top: 5, bottom: 5, width: 86, transform: "translateX(-50%)", border: "2px solid rgba(245,197,66,0.85)", borderRadius: 12, pointerEvents: "none", zIndex: 6, boxShadow: "0 0 12px rgba(245,197,66,0.25)" } })),
+        h("button", { onClick: () => onReadoutClick(r), title: labels[frontTool.id] || frontTool.label, style: { display: "flex", alignItems: "center", gap: 8, width: "100%", marginTop: 6, padding: "7px 10px", borderRadius: 10, border: "1px solid rgba(245,197,66,0.55)", background: "linear-gradient(135deg, rgba(245,197,66,0.16), rgba(236,30,143,0.10))", cursor: "pointer", textAlign: "left" } },
+          h("span", { style: { fontSize: 21, lineHeight: 1 } }, frontTool.icon),
+          h("span", { style: { flex: 1, fontSize: 12.5, fontWeight: 800, color: "#F5C542", lineHeight: 1.25 } }, labels[frontTool.id] || frontTool.label),
+          frontTool.badge > 0 && h("span", { style: { background: "#EC1E8F", color: "#fff", borderRadius: 999, padding: "0 6px", fontSize: 10, fontWeight: 800, lineHeight: 1.6 } }, frontTool.badge),
+          h("span", { style: { fontSize: 13, color: "#F5C542", fontWeight: 900 } }, "▶")));
+    }),
     h("div", { style: { display: "flex", alignItems: "center", gap: 6, padding: "0 4px" } },
       h("div", { style: { flex: 1, fontSize: 9.5, color: "#6E6A8C", lineHeight: 1.3 } }, flT("teacher.rotorHint")),
       mode === "auto" && !reduced && h("button", { onClick: () => setPaused((p) => !p), title: paused ? "▶" : "⏸", style: { background: "#151225", border: "1px solid #2E2850", borderRadius: 8, color: "#C7C8E0", cursor: "pointer", fontSize: 12, padding: "4px 9px", flexShrink: 0 } }, paused ? "▶" : "⏸")));
@@ -24221,7 +24252,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.839";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.840";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

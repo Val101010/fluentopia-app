@@ -21808,22 +21808,67 @@ function FlGameHub({ onClose }) {
 // prin flRunHubGame — aceeasi cautare in window.__flTools + acelasi t.onClick()
 // ca run() din FlGameHub; nicio logica de joc nu e duplicata. Fara rotatie automata.
 // Dispecerizarea jocurilor din hub: aceeasi unealta, acelasi onClick ca in Consola.
-// ===== v875 (v2.853): SUPER AURA RUN — PROTOTIP F1 (doar clasa Test) =====
-// Platformer multiplayer pentru lectia live, dupa documentul de design aprobat
-// (super-aura-run-design.md). F1 contine: intrarea in hub (categoria 1, id
-// "aurarun", lansata prin flRunHubGame), lobby pe tiparul Quest (createLobby),
-// documente de sesiune/jucator pe fluentopia_minigames (QUEST_COL) cu cheile
-// run_<clasa> / run_<clasa>_p_<sid>, UN nivel (tema "Camera Aura", arta 100%
-// procedurala, zero active externe), miscare + fizica, sincronizare la 2 Hz cu
-// interpolare/extrapolare si degradare la 1 Hz, UN tip de bloc de intrebari
-// (cubul ❓ alimentat din banca Like/Likes din v873, servit diferentiat prin
-// flSupportMode), obiecte colectabile din catalog (STICKER_IMG) ca prada DOAR
-// afisata in documentele de sesiune. F1 NU scrie: puncte, premii reale,
-// expAlbum, lacune, evenimente DIG. Regulile publicate (v842) acopera scrierea
-// profesorului pe fluentopia_minigames; familia run_ are nevoie de adaugarea
-// regulii de jucator (tiparul quest_) inainte de jocul live al elevilor —
-// detaliul e in v875-verificare.md.
+// ===== v878 (v2.856): SUPER AURA RUN — REGANDIRE (gameplay + robustete) =====
+// Verdictul lui Mr Vale pe F1 (v875/v876), dupa testele lui pe telefon: jocul
+// sacada; tabla profesorului PIERDE personajul elevului si uneori personajul
+// DISPARE de pe tabla; intrarea cerea un buton; inainte de Play nu se putea
+// misca nimic; gameplay-ul era rudimentar si „not fun". Standardul lui:
+// „lucram pe el sa fie flawless, dupa care il prezentam". Aceasta versiune
+// regandeste jocul pe aceleasi documente (run_<clasa> / run_<clasa>_p_<sid>,
+// fluentopia_minigames) si pe REGULILE DEJA PUBLICATE (firestore.rules.v875.txt)
+// — verificat: NU e nevoie de nicio regula noua (sesiunea o scrie doar
+// profesorul prin regula generala; documentul de jucator ramane legat de
+// kind/sid/qkey/clasa proprie; modul individual foloseste documentul de sesiune
+// al clasei ELEVULUI invitat, deci legaturile raman valabile).
+//
+// Ce e nou fata de F1:
+// A) DESCHIDERE AUTOMATA, fara buton de intrare: componenta elevului asculta
+//    documentul de sesiune al clasei proprii; cand profesorul prezinta o
+//    sesiune, jocul se deschide singur pe dispozitivul elevului (tiparul de
+//    prezenta liveq/spk). Elevul poate iesi; iesirea e memorata pe sesiune
+//    (createdAt) — jocul NU se redeschide impotriva vointei lui in aceeasi
+//    sesiune, dar o sesiune noua se deschide normal. Mod individual: sesiunea
+//    poarta mode:"solo" + invited:[sid]; deschiderea automata trage doar
+//    pentru elevul invitat. Sesiunile mai vechi de 6 ore nu mai deschid nimic.
+// B) LOBBY DE INCALZIRE (ca la Blooket/Gimkit): din faza lobby elevii sunt
+//    DEJA in lume, intr-o zona de start (x <= 600, poarta la 620): alearga si
+//    sar liber, miscarea se publica pe acelasi canal si se vede pe tabla.
+//    Nimic nu se colecteaza si nu apar intrebari in lobby. La numaratoare,
+//    toti sunt asezati la poarta de start; la „run" incepe cursa.
+// C) GAMEPLAY: timp de gratie la saritura (coyote ~100 ms), tampon de
+//    saritura (buffer), inaltime variabila (eliberarea scurteaza saltul),
+//    ghemuire la aterizare, particule de praf, dare de viteza la boost,
+//    sunete WebAudio mici (deblocate la prima atingere, fara autoplay).
+//    Nivelul (generat determinist din samanta, levelVer 2): verticalitate,
+//    platforme mobile, tampoane de saritura (springs), DOUA rute (joasa,
+//    sigura; inalta, riscanta, cu mai multe stele), steaguri de control la
+//    ~1.400 si ~2.800 u, sosire la ~4.200 u. Intrebarea NU mai opreste lumea:
+//    la blocul ❓ lumea trece in SLOW MOTION (~25%) cat timp elevul raspunde;
+//    corect = ⭐ (cu combo) + boost, lumea curge mai departe. Combo: raspunsuri
+//    corecte consecutive cresc stelele castigate (plafon x3). Aura Buddy
+//    alearga ca FANTOMA DE RITM (vizual, tinta depasibila; NU e document de
+//    jucator). Diferentierea ramane exact ca in v875/v846 si NICIUN raspuns
+//    din joc nu scrie lacune, pentru nimeni.
+// D) TABLA NU MAI PIERDE NICIUN JUCATOR: camera gazdei incadreaza TOTI
+//    jucatorii activi, tot timpul (bounding-box cu zoom plafonat) — alegerea
+//    vs „toata lumea pe ecran": la 4.200 u pe un ecran de clasa, vederea
+//    integrala ar face personajele de ~12 px permanent; incadrarea pe pluton
+//    pastreaza personajele lizibile cand grupul e strans si se deschide pana
+//    la vederea integrala cand plutonul se imprastie — dar nu pierde pe
+//    nimeni niciodata. Un jucator fara actualizari > ~2,5 s e desenat la
+//    ULTIMA POZITIE CUNOSCUTA cu marcaj discret „📡" — niciodata sters sau
+//    ascuns cat timp sesiunea e in lobby/run/paused.
+// E) FLUIDITATE: fundalul static e pre-randat O SINGURA DATA intr-un canvas
+//    in afara ecranului (tile cu paralaxa) si doar copiat la fiecare cadru;
+//    sprite-urile wcAvatar sunt memorate per configuratie (existau din F1);
+//    devicePixelRatio plafonat la 2; se deseneaza doar obiectele din
+//    fereastra camerei; calitate adaptiva (particulele se opresc primele)
+//    cand timpul de cadru se degradeaza. Sincronizarea ramane 2 Hz cu
+//    interpolare pentru colegi si degradare la 1 Hz.
+// F1 ramane fara efecte economice: fara puncte, premii reale, expAlbum,
+// lacune sau evenimente DIG (dovedit static si in bancul de simulare).
 const FL_RUN_LEN = 4200, FL_RUN_GRAV = 1900, FL_RUN_V = 230, FL_RUN_BOOSTV = 340, FL_RUN_SLOWV = 130, FL_RUN_JUMPV = 680, FL_RUN_WALK = 60, FL_RUN_CLOUDV = 950;
+const FL_RUN_SPRINGV = 1180, FL_RUN_COYOTE = 0.1, FL_RUN_JBUF = 0.12, FL_RUN_ZONE = 600, FL_RUN_STALE_MS = 2500;
 function flRunRand(seed) { let s = (seed >>> 0) || 1; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 function flRunKey(classId) { return "run_" + classId; }
 // Poarta F1: jocul se poate lansa DOAR pentru clasa Test (precedentul prototipului Arena).
@@ -21833,42 +21878,83 @@ function flRunLootPool() {
   const ok = (id) => !(typeof FL_TICKETS !== "undefined" && FL_TICKETS.includes(id)) && !/^coll\d|referral|bday|binder/.test(id);
   return STICKERS.filter((s) => ok(s.id) && !s.earnOnly && (STICKER_PRICE[s.id] || 0) >= 40 && (STICKER_PRICE[s.id] || 0) <= 300).map((s) => s.id);
 }
-// Nivelul, generat determinist din samanta sesiunii: aceeasi lume pe toate dispozitivele.
+// Pozitia unei platforme la timpul t (secunde de nivel); platformele mobile
+// au mv:{ax, ay, per, ph} — aceeasi pozitie pe toate dispozitivele la acelasi t.
+function flRunPlatAt(p, t) {
+  if (!p.mv) return { x: p.x, y: p.y };
+  const s = Math.sin(2 * Math.PI * (t / p.mv.per) + (p.mv.ph || 0));
+  return { x: p.x + s * (p.mv.ax || 0), y: p.y + s * (p.mv.ay || 0) };
+}
+// Nivelul v2, generat determinist din samanta sesiunii: aceeasi lume pe toate dispozitivele.
 function flRunGenLevel(seed, pool) {
   const r = flRunRand(seed);
   const platforms = [{ x: -200, y: 0, w: FL_RUN_LEN + 400 }]; // poteca de siguranta (solul, mereu prezenta)
-  for (let x = 300; x < FL_RUN_LEN - 200; x += 260 + Math.floor(r() * 120)) {
-    platforms.push({ x, y: 96, w: 150 + Math.floor(r() * 60) });
-    if (r() < 0.5) platforms.push({ x: x + 60, y: 192, w: 120 });
+  for (let x = 300; x < FL_RUN_LEN - 260; x += 250 + Math.floor(r() * 110)) {
+    platforms.push({ x, y: 96, w: 150 + Math.floor(r() * 60) }); // ruta joasa, sigura
+    if (r() < 0.55) platforms.push({ x: x + 50, y: 200, w: 110 + Math.floor(r() * 40) }); // ruta inalta, riscanta
   }
+  // platforme mobile: punti vii intre rute (verticale + orizontale)
+  [{ x: 1080, y: 96, w: 110, mv: { ax: 0, ay: 62, per: 3.4, ph: 0 } },
+   { x: 1980, y: 150, w: 110, mv: { ax: 84, ay: 0, per: 4.2, ph: 1.3 } },
+   { x: 2880, y: 96, w: 110, mv: { ax: 0, ay: 62, per: 3.0, ph: 2.1 } },
+   { x: 3680, y: 150, w: 110, mv: { ax: 84, ay: 0, per: 3.8, ph: 0.6 } }].forEach((p) => platforms.push(p));
   const blocks = []; for (let x = 450; x < FL_RUN_LEN - 100; x += 450) blocks.push({ x, y: 120 });
   const clouds = []; for (let x = 500; x < FL_RUN_LEN - 200; x += 700 + Math.floor(r() * 300)) clouds.push({ x, y: 96 });
+  const springs = [{ x: 760, y: 0 }, { x: 1750, y: 0 }, { x: 2650, y: 0 }, { x: 3350, y: 0 }];
+  const checkpoints = [1400, 2800];
+  const starTokens = [];
+  platforms.forEach((p) => { if (p.y === 200) { starTokens.push({ x: Math.round(p.x + p.w * 0.3), y: 200 }); starTokens.push({ x: Math.round(p.x + p.w * 0.7), y: 200 }); } });
+  for (let x = 620; x < FL_RUN_LEN - 200; x += 520 + Math.floor(r() * 160)) starTokens.push({ x, y: 0 });
+  starTokens.sort((a, b) => a.x - b.x);
   const P = pool && pool.length ? pool : ["burger"];
   const loot = []; const n = 16;
-  for (let i = 0; i < n; i++) { const x = 240 + Math.floor(r() * (FL_RUN_LEN - 480)); const y = r() < 0.4 ? 96 : 0; loot.push({ x, y, item: P[Math.floor(r() * P.length)], shiny: i >= n - 3 }); }
+  for (let i = 0; i < n; i++) { const x = 240 + Math.floor(r() * (FL_RUN_LEN - 480)); const rv = r(); const y = rv < 0.3 ? 200 : rv < 0.55 ? 96 : 0; loot.push({ x, y, item: P[Math.floor(r() * P.length)], shiny: i >= n - 3 }); }
   loot.sort((a, b) => a.x - b.x);
-  return { len: FL_RUN_LEN, platforms, blocks, clouds, loot };
+  return { len: FL_RUN_LEN, platforms, blocks, clouds, loot, springs, checkpoints, starTokens };
 }
-// Un pas de fizica (pur, testabil): st = {x,y,vx,vy,onGround,dir,t,boostUntil,slowUntil};
-// inp = {left,right,jump,walk} (walk = mers-alaturi in timpul intrebarii). t e in secunde.
+// Un pas de fizica (pur, testabil): st = {x,y,vx,vy,onGround,dir,t,boostUntil,
+// slowUntil, coyote, jbufT, jcut, plat, landT, fallV}; inp = {left,right,walk,
+// jumpHeld}. Apasarea de saritura se scrie de apelant in st.jbufT (timpul
+// apasarii); pasul o consuma daca e proaspata (tampon) si daca elevul e pe sol
+// sau in timpul de gratie (coyote). Eliberarea butonului in urcare taie saltul
+// (inaltime variabila). t e in secunde.
 function flRunStep(st, inp, dt, level) {
   const t = st.t + dt;
   let maxV = FL_RUN_V; if (st.boostUntil && t < st.boostUntil) maxV = FL_RUN_BOOSTV; if (st.slowUntil && t < st.slowUntil) maxV = FL_RUN_SLOWV;
   let vx = 0; if (inp.right) vx = maxV; else if (inp.left) vx = -maxV; else if (inp.walk) vx = FL_RUN_WALK;
+  let jbufT = st.jbufT == null ? null : st.jbufT;
+  if (jbufT != null && t - jbufT > FL_RUN_JBUF) jbufT = null;
+  let coyote = st.onGround ? FL_RUN_COYOTE : Math.max(0, (st.coyote || 0) - dt);
   let vy = st.vy - FL_RUN_GRAV * dt;
-  if (inp.jump && st.onGround) vy = FL_RUN_JUMPV;
-  let x = st.x + vx * dt; let y = st.y + vy * dt;
-  if (x < 0) x = 0; if (x > FL_RUN_LEN) x = FL_RUN_LEN;
-  let onGround = false, bounced = false;
-  // Nori morocanosi: sari pe ei -> impuls mare (nu exista "lovit"/"mort").
-  if (vy < 0) for (const c of level.clouds) { if (Math.abs(x - c.x) < 34 && st.y >= c.y + 40 && y <= c.y + 40) { y = c.y + 40; vy = FL_RUN_CLOUDV; bounced = true; break; } }
-  if (!bounced) {
-    // Platforme cu sens unic: aterizezi doar coborand, pe cea mai inalta traversata.
-    let land = null;
-    if (vy <= 0) for (const p of level.platforms) { if (x >= p.x && x <= p.x + p.w && st.y >= p.y - 0.001 && y <= p.y) { if (land === null || p.y > land) land = p.y; } }
-    if (land !== null) { y = land; vy = 0; onGround = true; }
+  let jumped = false;
+  if (jbufT != null && (st.onGround || coyote > 0)) { vy = FL_RUN_JUMPV; jbufT = null; jumped = true; coyote = 0; }
+  let jcut = !!st.jcut;
+  if (!jumped && !inp.jumpHeld && vy > 320) { vy = 320; jcut = true; }
+  if (vy <= 320) jcut = false;
+  // Platforma mobila de sub picioare te cara cu ea: baza pasului (baseY) se
+  // muta cu platforma — altfel o platforma care URCA si-ar pierde calaretul
+  // (conditia de aterizare compara cu pozitia noua a platformei).
+  let baseY = st.y;
+  let x = st.x + vx * dt;
+  if (st.onGround && st.plat != null && level.platforms[st.plat] && level.platforms[st.plat].mv && !jumped) {
+    const pa = flRunPlatAt(level.platforms[st.plat], st.t), pb = flRunPlatAt(level.platforms[st.plat], t);
+    x += pb.x - pa.x; baseY = st.y + (pb.y - pa.y);
   }
-  return { x, y, vx, vy, onGround, bounced, dir: vx < 0 ? -1 : vx > 0 ? 1 : st.dir || 1, t, boostUntil: st.boostUntil || 0, slowUntil: st.slowUntil || 0, finished: x >= FL_RUN_LEN };
+  let y = baseY + vy * dt;
+  if (x < 0) x = 0; if (x > FL_RUN_LEN) x = FL_RUN_LEN;
+  let onGround = false, bounced = false, sprung = false, plat = null;
+  // Nori morocanosi: sari pe ei -> impuls mare (nu exista "lovit"/"mort").
+  if (vy < 0) for (const c of level.clouds) { if (Math.abs(x - c.x) < 34 && baseY >= c.y + 40 && y <= c.y + 40) { y = c.y + 40; vy = FL_RUN_CLOUDV; bounced = true; break; } }
+  // Tampoane de saritura (springs): atingerea in cadere te lanseaza in sus.
+  if (!bounced) for (const s of (level.springs || [])) { const top = s.y + 16; const crossing = baseY >= top && y <= top && vy <= 0; const contact = st.onGround && Math.abs(st.y - s.y) < 2; if (Math.abs(x - s.x) < 32 && (crossing || contact)) { y = top; vy = FL_RUN_SPRINGV; sprung = true; break; } }
+  if (!bounced && !sprung) {
+    // Platforme cu sens unic: aterizezi doar coborand, pe cea mai inalta traversata.
+    let landY = null;
+    if (vy <= 0) level.platforms.forEach((p, pi) => { const pp = flRunPlatAt(p, t); if (x >= pp.x && x <= pp.x + p.w && baseY >= pp.y - 0.001 && y <= pp.y) { if (landY === null || pp.y > landY) { landY = pp.y; plat = pi; } } });
+    if (landY !== null) { y = landY; onGround = true; }
+  }
+  const landed = onGround && !st.onGround;
+  return { x, y, vx, vy: onGround ? 0 : vy, onGround, bounced, sprung, jumped, dir: vx < 0 ? -1 : vx > 0 ? 1 : st.dir || 1, t, boostUntil: st.boostUntil || 0, slowUntil: st.slowUntil || 0, coyote: onGround ? FL_RUN_COYOTE : coyote, jbufT, jcut, plat: onGround ? plat : null, landT: landed ? t : st.landT || 0, fallV: landed ? Math.abs(st.vy) : st.fallV || 0, finished: x >= FL_RUN_LEN };
 }
 // Banca F1: itemii Like/Likes (v873), fara tipul "read" (citirea cu voce tare nu e format de joc).
 function flRunBank() {
@@ -21890,6 +21976,27 @@ function flRunServe(item, sup, seed) {
   const r = flRunRand(seed || 7);
   for (let k = chosen.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); const tmp = chosen[k]; chosen[k] = chosen[j]; chosen[j] = tmp; }
   return { text: item.text, say: item.say || "", word: item.word || "", kind: item.kind, options: chosen };
+}
+// Combo: raspunsuri corecte consecutive -> stele castigate la raspunsul curent
+// (1, 2, 2, 3, 3... — multiplicatorul e plafonat la x3).
+function flRunComboStars(streak) { return Math.min(3, 1 + Math.floor(Math.max(0, streak) / 2)); }
+// Slow motion la intrebare: lumea curge la ~25% cat timp intrebarea e deschisa
+// si neraspunsa (nu se mai ingheata, nu mai trece pe mers-alaturi fortat).
+function flRunTimeScale(qOpen) { return qOpen ? 0.25 : 1; }
+// Fantoma de ritm Aura Buddy: alearga cu 140 u/s si „raspunde" 18 s la fiecare
+// bloc ❓ — tinta depasibila (~3,2 min pe tot nivelul). Functie pura de timpul
+// scurs de la startul rundei; NU e jucator, nu scrie nimic, nu intra in clasament.
+function flRunGhostX(elapsed, level) {
+  if (!elapsed || elapsed <= 0) return 0;
+  const pts = [0, ...level.blocks.map((b) => b.x), FL_RUN_LEN];
+  let left = elapsed;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const travel = (pts[i + 1] - pts[i]) / 140;
+    if (left < travel) return pts[i] + 140 * left;
+    left -= travel;
+    if (i < pts.length - 2) { if (left < 18) return pts[i + 1]; left -= 18; }
+  }
+  return FL_RUN_LEN;
 }
 // Interpolare intre doua instantanee {x,y,vx,at} (at in ms, ceasul receptorului);
 // peste ultima: extrapolare cu vx max 700 ms, apoi mers-alaturi (nu dispare, nu sare inapoi).
@@ -21923,6 +22030,85 @@ function flRunMapPoint(fit, boxW, boxH, x, y, inverse) {
   if (inverse) return { x: (x - ox) / fit.scale, y: (y - oy) / fit.scale };
   return { x: ox + x * fit.scale, y: oy + y * fit.scale };
 }
+// Camera gazdei: incadreaza TOTI jucatorii, tot timpul (bounding-box).
+// Latimea vizibila (vw) e plafonata intre 520 (prim-plan lizibil) si 4.800
+// (vederea integrala a nivelului + margini) — plutonul strans se vede mare,
+// plutonul imprastiat se vede intreg; nimeni nu iese din cadru.
+function flRunCamFrame(pts, W, H) {
+  let minX = Infinity, maxX = -Infinity, minY = 0, maxY = 300;
+  (pts || []).forEach((p) => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y || 0); maxY = Math.max(maxY, (p.y || 0) + 70); });
+  if (!pts || !pts.length) { minX = 0; maxX = 600; }
+  minX -= 150; maxX += 150; minY = Math.min(0, minY) - 60; maxY += 110;
+  let sc = Math.min(W / (maxX - minX), H / (maxY - minY));
+  sc = Math.max(W / 4800, Math.min(W / 520, sc));
+  const vw = W / sc, vh = H / sc;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  let x0 = cx - vw / 2;
+  x0 = vw >= FL_RUN_LEN + 520 ? -260 : Math.max(-260, Math.min(FL_RUN_LEN + 260 - vw, x0));
+  let yBot = Math.max(-120, Math.min(0, cy - vh / 2));
+  return { x0, yBot, sc, vw, vh };
+}
+// Starea de randare a gazdei (pura, testabila): pozitia fiecarui jucator la
+// „now", cu regula anti-disparitie — fara actualizari de peste FL_RUN_STALE_MS,
+// jucatorul ramane la ULTIMA pozitie cunoscuta, cu marcaj stale; niciodata
+// scos din lista. Camera incadreaza punctele rezultate.
+function flRunHostView(players, snaps, now, W, H) {
+  const dots = (players || []).map((p) => {
+    const s = snaps ? snaps[p.sid] : null;
+    let pos, stale = false;
+    if (s && s.b) {
+      if (now - s.b.at > FL_RUN_STALE_MS) { pos = { x: s.b.x, y: s.b.y }; stale = true; }
+      else pos = flRunInterp(s.a, s.b, now);
+    } else pos = { x: p.x || 0, y: p.y || 0 };
+    return { sid: p.sid, name: p.name, wc: p.wc, dir: p.dir || 1, x: pos.x, y: pos.y, stale, finished: !!p.finishedAt };
+  });
+  const cam = flRunCamFrame(dots, W, H);
+  dots.forEach((d) => {
+    d.sx = (d.x - cam.x0) * cam.sc;
+    d.sy = H - (d.y - cam.yBot) * cam.sc;
+    d.visible = d.sx >= -70 && d.sx <= W + 70 && d.sy >= -100 && d.sy <= H + 40;
+  });
+  return { cam, dots };
+}
+// Masina de stare a deschiderii automate (pura, testabila): „open" = jocul se
+// deschide singur pe dispozitivul elevului; orice altceva = nu se deschide.
+// exitedAt = createdAt-ul sesiunii din care elevul a iesit voluntar.
+function flRunAutoOpen(sess, sid, exitedAt, now) {
+  if (!sess || !sid) return "none";
+  if (!["lobby", "countdown", "run", "paused"].includes(sess.status)) return "none";
+  if (sess.mode === "solo" && !(sess.invited || []).includes(sid)) return "none";
+  if (exitedAt && exitedAt === (sess.createdAt || 0)) return "none";
+  if (now && sess.createdAt && now - sess.createdAt > 6 * 3600 * 1000) return "none";
+  return "open";
+}
+// Calitate adaptiva: 0 = plina, 1 = fara particule, 2 = fara particule si
+// fara dare de viteza. Urcarea e treptata, coborarea rapida.
+function flRunQualityStep(emaMs, cur) {
+  if (emaMs > 26) return Math.min(2, cur + 1);
+  if (emaMs > 19) return Math.max(cur, 1);
+  if (emaMs < 11) return Math.max(0, cur - 1);
+  return cur;
+}
+// Particule (praf la alergare, explozie de stele, confetti la sosire):
+// sistem mic, pur, fara alocari in afara listei apelantului.
+function flRunSpawnP(list, kind, x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = kind === "dust" ? 12 + Math.random() * 22 : 60 + Math.random() * 130;
+    list.push({ kind, x: x + (Math.random() - 0.5) * 14, y: y + Math.random() * 8, vx: Math.cos(a) * sp * (kind === "dust" ? 0.5 : 1), vy: kind === "dust" ? 14 + Math.random() * 20 : Math.abs(Math.sin(a) * sp) + 30, life: kind === "dust" ? 0.45 : kind === "confetti" ? 1.5 : 0.7, max: kind === "dust" ? 0.45 : kind === "confetti" ? 1.5 : 0.7, hue: Math.floor(Math.random() * 360) });
+  }
+  if (list.length > 260) list.splice(0, list.length - 260);
+  return list;
+}
+function flRunStepParticles(list, dt) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const p = list[i]; p.life -= dt;
+    if (p.life <= 0) { list.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += (p.kind === "dust" ? 26 : -330) * dt;
+    if (p.kind !== "dust") p.vx *= (1 - 1.6 * dt);
+  }
+  return list;
+}
 // Clasament de competitie standard "1224", dupa distanta, apoi timpul de sosire.
 function flRunRank(players) {
   const arr = players.slice().sort((p, q) => (q.dist - p.dist) || ((p.finishedAt || 1e18) - (q.finishedAt || 1e18)));
@@ -21937,21 +22123,86 @@ function flRunSpeak(text) {
     if (window.speechSynthesis) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); }
   } catch (e) {}
 }
-// Desenul lumii (procedural, paleta aplicatiei; tema "Camera Aura": puf, stele, poteca).
-// lootState: null (gazda: toate vizibile) sau Set de indici colectati de elevul curent.
-function flRunDrawWorld(g, W, H, level, camX, lootState, tNow) {
-  const sc = H / 300, groundY = H * 0.84;
-  const X = (x) => (x - camX) * sc, Y = (y) => groundY - y * sc;
-  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#241B4D"); sky.addColorStop(1, "#17122A");
-  g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  g.fillStyle = "rgba(255,255,255,0.5)";
-  for (let i = 0; i < 40; i++) { const sx = ((i * 173 - camX * 0.3) % (W + 20) + W + 20) % (W + 20) - 10, sy = (i * 67) % (H * 0.5); g.fillRect(sx, sy, 2, 2); }
-  g.fillStyle = "rgba(196,181,253,0.16)"; // puf de fundal (invelisul camerei Aura, 2D)
-  for (let i = 0; i < 7; i++) { const bx = ((i * 340 - camX * 0.5) % (W + 300) + W + 300) % (W + 300) - 150; g.beginPath(); g.ellipse(bx, H * 0.62 + (i % 3) * 22, 130, 44, 0, 0, 7); g.fill(); }
-  for (const p of level.platforms) { // platforme + poteca de siguranta
-    const px = X(p.x), pw = p.w * sc; if (px + pw < -20 || px > W + 20) continue;
-    g.fillStyle = p.y === 0 ? "#3B2E63" : "#4C3A7D"; g.fillRect(px, Y(p.y), pw, p.y === 0 ? H - Y(0) : 12 * sc);
-    g.fillStyle = "#F5C542"; g.fillRect(px, Y(p.y), pw, 3);
+// Sunete mici WebAudio (salt, arc, stea, corect, gresit, sosire). Contextul se
+// creeaza/resume DOAR la un gest al utilizatorului (flRunAudioUnlock, apelat
+// din pointerdown) — fara autoplay, fara fisiere.
+let __flRunAC = null, __flRunAudioOk = false;
+function flRunAudioUnlock() {
+  try {
+    if (!__flRunAC) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; __flRunAC = new AC(); }
+    if (__flRunAC.state === "suspended") __flRunAC.resume();
+    __flRunAudioOk = true;
+  } catch (e) {}
+}
+function flRunBlip(kind) {
+  if (!__flRunAudioOk || !__flRunAC) return;
+  try {
+    const ac = __flRunAC, t0 = ac.currentTime;
+    const SEQ = { jump: [[300, 620, 0.12, 0.045]], spring: [[180, 940, 0.2, 0.055]], star: [[880, 880, 0.07, 0.045], [1318, 1318, 0.11, 0.045]], correct: [[523, 523, 0.09, 0.05], [659, 659, 0.09, 0.05], [784, 784, 0.15, 0.05]], wrong: [[220, 150, 0.18, 0.045]], finish: [[523, 523, 0.1, 0.055], [659, 659, 0.1, 0.055], [784, 784, 0.1, 0.055], [1046, 1046, 0.24, 0.055]] };
+    const notes = SEQ[kind] || []; let off = 0;
+    notes.forEach((n) => {
+      const o = ac.createOscillator(), gn = ac.createGain();
+      o.type = "triangle";
+      const at = t0 + off;
+      o.frequency.setValueAtTime(n[0], at);
+      o.frequency.exponentialRampToValueAtTime(Math.max(40, n[1]), at + n[2]);
+      gn.gain.setValueAtTime(n[3], at);
+      gn.gain.exponentialRampToValueAtTime(0.0001, at + n[2]);
+      o.connect(gn); gn.connect(ac.destination);
+      o.start(at); o.stop(at + n[2] + 0.03);
+      off += n[2] * 0.92;
+    });
+  } catch (e) {}
+}
+// Fundalul static (cer, stele, puf) e desenat O SINGURA DATA intr-un canvas
+// in afara ecranului si apoi doar copiat cu paralaxa — in F1 gradientul si
+// elipsele se recalculau la fiecare cadru (sacadarea raportata de Mr Vale).
+const __flRunBg = { tile: null, made: 0 };
+function flRunBgTile() {
+  if (__flRunBg.tile) return __flRunBg.tile;
+  try {
+    if (typeof document === "undefined" || !document.createElement) return null;
+    const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 576;
+    const g = cv.getContext("2d"); if (!g) return null;
+    const sky = g.createLinearGradient(0, 0, 0, 576); sky.addColorStop(0, "#241B4D"); sky.addColorStop(1, "#17122A");
+    g.fillStyle = sky; g.fillRect(0, 0, 1024, 576);
+    g.fillStyle = "rgba(255,255,255,0.5)";
+    for (let i = 0; i < 90; i++) { const sx = (i * 173) % 1024, sy = (i * 67) % 280; g.fillRect(sx, sy, 2, 2); }
+    g.fillStyle = "rgba(196,181,253,0.16)";
+    for (let i = 0; i < 4; i++) { const bx = 130 + i * 270; g.beginPath(); g.ellipse(bx, 360 + (i % 3) * 24, 135, 46, 0, 0, 7); g.fill(); }
+    __flRunBg.tile = cv; __flRunBg.made += 1;
+    return cv;
+  } catch (e) { return null; }
+}
+// Desenul lumii (procedural, paleta aplicatiei; tema "Camera Aura").
+// cam = {x0, yBot, sc}; view = {loot:Set|null (null = toate vizibile, gazda),
+// stars:Set|null, cp (cate steaguri de control au fost trecute de privitor;
+// -1 = gazda, toate aurii), gate (poarta zonei de incalzire, in lobby),
+// particles, quality, tSec (timpul de nivel pentru platformele mobile)}.
+function flRunDrawWorld(g, W, H, level, cam, view, tNow) {
+  const sc = cam.sc;
+  const X = (x) => (x - cam.x0) * sc, Y = (y) => H - (y - cam.yBot) * sc;
+  const tile = flRunBgTile();
+  if (tile) {
+    const dw = tile.width * H / tile.height;
+    let off = (-cam.x0 * sc * 0.3) % dw; if (off > 0) off -= dw;
+    for (let px = off; px < W; px += dw) g.drawImage(tile, px, 0, dw, H);
+  } else {
+    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#241B4D"); sky.addColorStop(1, "#17122A");
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  }
+  const tSec = view && view.tSec != null ? view.tSec : 0;
+  level.platforms.forEach((p) => { // platforme + poteca de siguranta (pozitia reala la tSec pentru cele mobile)
+    const pp = flRunPlatAt(p, tSec);
+    const px = X(pp.x), pw = p.w * sc; if (px + pw < -20 || px > W + 20) return;
+    g.fillStyle = pp.y === 0 && !p.mv ? "#3B2E63" : "#4C3A7D"; g.fillRect(px, Y(pp.y), pw, pp.y === 0 && !p.mv ? H - Y(0) : 12 * sc);
+    g.fillStyle = "#F5C542"; g.fillRect(px, Y(pp.y), pw, 3);
+  });
+  for (const s of (level.springs || [])) { // tampoane de saritura: baza + arc rosu-alb
+    const sx = X(s.x), sy = Y(s.y + 16); if (sx < -50 || sx > W + 50) continue;
+    g.fillStyle = "#B4453C"; g.beginPath(); g.roundRect(sx - 17 * sc, sy, 34 * sc, 10 * sc, 4 * sc); g.fill();
+    g.fillStyle = "#fff"; g.fillRect(sx - 17 * sc, sy + 4 * sc, 34 * sc, 3 * sc);
+    g.fillStyle = "#2A2445"; g.fillRect(sx - 12 * sc, sy + 10 * sc, 24 * sc, 5 * sc);
   }
   for (const c of level.clouds) { // nori morocanosi (originali): puf gri + ochi suparati
     const cx = X(c.x), cy = Y(c.y + 40); if (cx < -70 || cx > W + 70) continue;
@@ -21966,8 +22217,15 @@ function flRunDrawWorld(g, W, H, level, camX, lootState, tNow) {
     g.beginPath(); g.roundRect(bx - 17 * sc, by - 34 * sc + bob, 34 * sc, 34 * sc, 6 * sc); g.fill(); g.stroke();
     g.fillStyle = "#7C2D12"; g.font = "bold " + Math.round(24 * sc) + "px system-ui"; g.textAlign = "center"; g.fillText("?", bx, by - 9 * sc + bob);
   }
+  (level.starTokens || []).forEach((tk, i) => { // stele de colectat in lume (mai multe pe ruta inalta)
+    if (view && view.stars && view.stars.has(i)) return;
+    const tx = X(tk.x), ty = Y(tk.y + 34); if (tx < -40 || tx > W + 40) return;
+    const bob = Math.sin(tNow / 330 + i * 2.1) * 3;
+    g.fillStyle = "rgba(245,197,66,0.3)"; g.beginPath(); g.ellipse(tx, ty + bob, 17 * sc, 17 * sc, 0, 0, 7); g.fill();
+    g.font = Math.round(22 * sc) + "px system-ui"; g.textAlign = "center"; g.fillText("⭐", tx, ty + 7 * sc + bob);
+  });
   level.loot.forEach((it, i) => { // obiecte din catalog; cele colectate dispar doar pentru colector
-    if (lootState && lootState.has(i)) return;
+    if (view && view.loot && view.loot.has(i)) return;
     const lx = X(it.x), ly = Y(it.y + 34); if (lx < -40 || lx > W + 40) return;
     const bob = Math.sin(tNow / 350 + i * 1.7) * 3;
     if (it.shiny) { g.fillStyle = "rgba(245,197,66,0.35)"; g.beginPath(); g.ellipse(lx, ly + bob, 22 * sc, 22 * sc, 0, 0, 7); g.fill(); }
@@ -21975,10 +22233,31 @@ function flRunDrawWorld(g, W, H, level, camX, lootState, tNow) {
     if (img && img.complete && img.naturalWidth) g.drawImage(img, lx - 15 * sc, ly - 15 * sc + bob, 30 * sc, 30 * sc);
     else { const def = STICKERS.find((s) => s.id === it.item); g.fillStyle = (def && def.color) || "#7C6BD9"; g.beginPath(); g.roundRect(lx - 14 * sc, ly - 14 * sc + bob, 28 * sc, 28 * sc, 7 * sc); g.fill(); g.fillStyle = "#fff"; g.font = "bold " + Math.round(11 * sc) + "px system-ui"; g.textAlign = "center"; g.fillText((def && def.mono) || "★", lx, ly + 4 * sc + bob); }
   });
+  (level.checkpoints || []).forEach((cpX, ci) => { // steaguri de control
+    const cx = X(cpX); if (cx < -40 || cx > W + 40) return;
+    const passed = view && view.cp != null && view.cp >= 0 && ci < view.cp;
+    g.fillStyle = "#E7E4F5"; g.fillRect(cx, Y(120), 3, 120 * sc);
+    g.fillStyle = passed ? "#22A06B" : "#F5C542";
+    g.beginPath(); g.moveTo(cx + 3, Y(120)); g.lineTo(cx + 3 + 22 * sc, Y(108)); g.lineTo(cx + 3, Y(96)); g.closePath(); g.fill();
+  });
+  if (view && view.gate) { // poarta zonei de incalzire (lobby): dincolo incepe cursa, la Play
+    const gx = X(FL_RUN_ZONE + 20);
+    if (gx > -30 && gx < W + 30) {
+      for (let r2 = 0; r2 < 10; r2++) { g.fillStyle = r2 % 2 ? "rgba(23,18,42,0.75)" : "rgba(255,255,255,0.75)"; g.fillRect(gx, Y(300) + r2 * 30 * sc, 8 * sc, 30 * sc); }
+      g.font = "bold " + Math.round(13 * sc) + "px system-ui"; g.textAlign = "center"; g.fillStyle = "#F5C542"; g.fillText("START ▸", gx, Y(316));
+    }
+  }
   // linia de sosire: stalp + steag in carouri la x = FL_RUN_LEN
   const fx = X(FL_RUN_LEN); if (fx > -40 && fx < W + 60) {
     g.fillStyle = "#E7E4F5"; g.fillRect(fx, Y(150), 4, 150 * sc);
     for (let r2 = 0; r2 < 3; r2++) for (let c2 = 0; c2 < 4; c2++) { g.fillStyle = (r2 + c2) % 2 ? "#17122A" : "#fff"; g.fillRect(fx + 4 + c2 * 7 * sc, Y(150) + r2 * 7 * sc, 7 * sc, 7 * sc); }
+  }
+  if (view && view.particles && view.quality === 0) { // particule (doar la calitate plina)
+    view.particles.forEach((p) => {
+      const a = Math.max(0, p.life / p.max);
+      g.fillStyle = p.kind === "dust" ? "rgba(199,200,224," + (0.35 * a) + ")" : p.kind === "star" ? "rgba(245,197,66," + a + ")" : "hsla(" + p.hue + ",85%,65%," + a + ")";
+      g.fillRect(X(p.x), Y(p.y), Math.max(2, 4 * sc), Math.max(2, 4 * sc));
+    });
   }
 }
 const __flRunImgCache = {};
@@ -21994,17 +22273,40 @@ function flRunAvImg(wc) {
   if (!__flRunAvCache[k]) { const im = new Image(); try { im.src = wcAvatarDataURL(wc || undefined, 96); } catch (e) { return null; } __flRunAvCache[k] = im; }
   return __flRunAvCache[k];
 }
-function flRunDrawChar(g, W, H, camX, x, y, wc, name, dir, isMe) {
-  const sc = H / 300, groundY = H * 0.84;
-  const cx = (x - camX) * sc, cy = groundY - y * sc; if (cx < -60 || cx > W + 60) return;
-  const ch = 58 * sc;
-  if (isMe) { g.fillStyle = "rgba(245,197,66,0.25)"; g.beginPath(); g.ellipse(cx, groundY - y * sc + 2, 30 * sc, 8 * sc, 0, 0, 7); g.fill(); }
+// fx = {squash: 0..1 (ghemuire la aterizare), stale (marcaj 📡 + transparenta),
+// boost (dare de viteza)}. Personajul nu se sare din cadru: apelantul decide
+// vizibilitatea prin camera; aici desenam doar daca e in preajma ecranului.
+function flRunDrawChar(g, W, H, cam, x, y, wc, name, dir, isMe, fx) {
+  fx = fx || {};
+  const sc = cam.sc;
+  const cx = (x - cam.x0) * sc, cy = H - (y - cam.yBot) * sc; if (cx < -80 || cx > W + 80) return;
+  const sq = fx.squash || 0;
+  const ch = 58 * sc * (1 - 0.22 * sq), chw = 58 * sc * (1 + 0.18 * sq);
+  if (fx.stale) g.globalAlpha = 0.55;
+  if (isMe) { g.fillStyle = "rgba(245,197,66,0.25)"; g.beginPath(); g.ellipse(cx, cy + 2, 30 * sc, 8 * sc, 0, 0, 7); g.fill(); }
+  if (fx.boost) { g.strokeStyle = "rgba(245,197,66,0.55)"; g.lineWidth = Math.max(1.5, 2 * sc); for (let k = 0; k < 3; k++) { const ly = cy - ch * (0.25 + 0.22 * k), ln = (26 + 10 * k) * sc; g.beginPath(); g.moveTo(cx - dir * (chw / 2 + 4), ly); g.lineTo(cx - dir * (chw / 2 + 4 + ln), ly); g.stroke(); } }
   const img = flRunAvImg(wc);
   g.save(); if (dir < 0) { g.translate(cx * 2, 0); g.scale(-1, 1); }
-  if (img && img.complete && img.naturalWidth) g.drawImage(img, cx - ch / 2, cy - ch, ch, ch);
-  else { g.fillStyle = "#7C6BD9"; g.beginPath(); g.roundRect(cx - ch / 2, cy - ch, ch, ch, 10); g.fill(); }
+  if (img && img.complete && img.naturalWidth) g.drawImage(img, cx - chw / 2, cy - ch, chw, ch);
+  else { g.fillStyle = "#7C6BD9"; g.beginPath(); g.roundRect(cx - chw / 2, cy - ch, chw, ch, 10); g.fill(); }
   g.restore();
-  if (name) { g.font = "bold " + Math.round(12 * sc) + "px system-ui"; g.textAlign = "center"; g.fillStyle = isMe ? "#F5C542" : "#fff"; g.fillText(name, cx, cy - ch - 6 * sc); }
+  if (name) { g.font = "bold " + Math.round(12 * sc) + "px system-ui"; g.textAlign = "center"; g.fillStyle = isMe ? "#F5C542" : "#fff"; g.fillText(fx.stale ? name + " 📡" : name, cx, cy - ch - 6 * sc); }
+  if (fx.stale) g.globalAlpha = 1;
+}
+// Aura Buddy ca fantoma de ritm: pufos, semi-transparent, eticheta „Aura".
+// Doar vizual — nu e in lista de jucatori si nu scrie nimic.
+function flRunDrawBuddy(g, W, H, cam, x, y, tNow) {
+  const sc = cam.sc;
+  const cx = (x - cam.x0) * sc; if (cx < -70 || cx > W + 70) return;
+  const bob = Math.sin(tNow / 300) * 3 * sc;
+  const cy = H - (y - cam.yBot) * sc + bob;
+  g.save(); g.globalAlpha = 0.88;
+  g.fillStyle = "#F3EFFF";
+  g.beginPath(); g.ellipse(cx, cy - 26 * sc, 21 * sc, 19 * sc, 0, 0, 7); g.ellipse(cx - 14 * sc, cy - 16 * sc, 13 * sc, 11 * sc, 0, 0, 7); g.ellipse(cx + 14 * sc, cy - 16 * sc, 13 * sc, 11 * sc, 0, 0, 7); g.fill();
+  g.fillStyle = "#2A2445"; g.fillRect(cx - 8 * sc, cy - 30 * sc, 3.4 * sc, 4.6 * sc); g.fillRect(cx + 5 * sc, cy - 30 * sc, 3.4 * sc, 4.6 * sc);
+  g.strokeStyle = "#2A2445"; g.lineWidth = Math.max(1.2, 1.6 * sc); g.beginPath(); g.arc(cx, cy - 24 * sc, 6 * sc, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+  g.font = "bold " + Math.round(11 * sc) + "px system-ui"; g.textAlign = "center"; g.fillStyle = "#C4B5FD"; g.fillText("Aura 👻", cx, cy - 52 * sc);
+  g.restore();
 }
 
 // ---------- GAZDA (tabla profesorului: vederea de prezentare) ----------
@@ -22015,11 +22317,16 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
   const [game, setGame] = React.useState(null);
   const [players, setPlayers] = React.useState([]);
   const [mins, setMins] = React.useState(6);
+  const [mode, setMode] = React.useState("class");
+  const [soloSid, setSoloSid] = React.useState("");
   const [linkErr, setLinkErr] = React.useState(false);
+  const [, setTick] = React.useState(0);
   const snapsRef = React.useRef({}); // sid -> {a, b} ultimele doua instantanee (ceasul receptorului)
   const canvasRef = React.useRef(null);
   const gameRef = React.useRef(null); gameRef.current = game;
   const playersRef = React.useRef([]); playersRef.current = players;
+  const partsRef = React.useRef([]);
+  const prevStarsRef = React.useRef({});
   const poolRef = React.useRef(null); if (!poolRef.current) poolRef.current = flRunLootPool();
   React.useEffect(() => {
     if (!db) return;
@@ -22031,7 +22338,7 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
     }, () => setLinkErr(true));
     return () => { u1 && u1(); u2 && u2(); };
   }, [key]);
-  // Ceasul gazdei: countdown -> run; run/paused -> ended la expirare (fazele sunt ale sesiunii, nu locale).
+  // Ceasul gazdei: countdown -> run; run -> ended la expirare (fazele sunt ale sesiunii, nu locale).
   React.useEffect(() => {
     const iv = setInterval(() => {
       const g = gameRef.current; if (!g || !db) return; const now = Date.now();
@@ -22040,8 +22347,19 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
     }, 500);
     return () => clearInterval(iv);
   }, [key]);
+  // Tic de 1 s: marcajele „invechit" si cronometrul raman vii si fara instantanee noi.
+  React.useEffect(() => { const iv = setInterval(() => setTick((t) => t + 1), 1000); return () => clearInterval(iv); }, []);
+  // Bitmapul canvasului urmeaza marimea reala, cu DPR plafonat la 2 (fluiditate).
+  React.useEffect(() => {
+    const cv = canvasRef.current; if (!cv) return;
+    const size = () => { const dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1); const w = Math.max(640, Math.min(1500, Math.round((cv.clientWidth || 960) * dpr))); if (cv.width !== w) { cv.width = w; cv.height = Math.round(w * 9 / 16); } };
+    size();
+    if (typeof window !== "undefined") window.addEventListener("resize", size);
+    return () => { if (typeof window !== "undefined") window.removeEventListener("resize", size); };
+  }, [game ? 1 : 0]);
   const level = React.useMemo(() => game && game.seed ? flRunGenLevel(game.seed, poolRef.current) : null, [game && game.seed]);
-  // Randarea tablei: un singur canvas, personaje interpolate; camera urmareste plutonul.
+  // Randarea tablei: camera incadreaza toti jucatorii (flRunHostView); un
+  // jucator fara actualizari ramane desenat la ultima pozitie, cu marcaj 📡.
   React.useEffect(() => {
     let raf = 0;
     const loop = () => {
@@ -22049,11 +22367,16 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
       const cv = canvasRef.current, g = gameRef.current; if (!cv || !g || !level) return;
       const ctx = cv.getContext("2d"); if (!ctx) return;
       const now = Date.now();
-      const ps = playersRef.current;
-      let camX = 0;
-      if (ps.length) { const xs = ps.map((p) => { const s = snapsRef.current[p.sid]; return s && s.b ? flRunInterp(s.a, s.b, now).x : (p.x || 0); }); camX = Math.max(0, (Math.min(...xs) + Math.max(...xs)) / 2 - 700); }
-      flRunDrawWorld(ctx, cv.width, cv.height, level, camX, null, now);
-      ps.forEach((p) => { const s = snapsRef.current[p.sid]; const pos = s && s.b ? flRunInterp(s.a, s.b, now) : { x: p.x || 0, y: p.y || 0 }; flRunDrawChar(ctx, cv.width, cv.height, camX, pos.x, pos.y, p.wc, p.name, p.dir || 1, false); });
+      const view = flRunHostView(playersRef.current, snapsRef.current, now, cv.width, cv.height);
+      flRunDrawWorld(ctx, cv.width, cv.height, level, view.cam, { loot: null, stars: null, cp: -1, gate: g.status === "lobby", particles: partsRef.current, quality: 0, tSec: (now - (g.createdAt || now)) / 1000 }, now);
+      if (g.status === "run" || g.status === "countdown") flRunDrawBuddy(ctx, cv.width, cv.height, view.cam, flRunGhostX(g.status === "run" ? (now - (g.startAt || now)) / 1000 : 0, level), 0, now);
+      view.dots.forEach((d) => {
+        const prev = prevStarsRef.current[d.sid];
+        if (prev != null && (playersRef.current.find((p) => p.sid === d.sid) || {}).stars > prev) flRunSpawnP(partsRef.current, "star", d.x, d.y + 40, 8);
+        prevStarsRef.current[d.sid] = (playersRef.current.find((p) => p.sid === d.sid) || {}).stars || 0;
+        flRunDrawChar(ctx, cv.width, cv.height, view.cam, d.x, d.y, d.wc, d.name, d.dir, false, { stale: d.stale });
+      });
+      flRunStepParticles(partsRef.current, 1 / 60);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
@@ -22061,9 +22384,10 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
   const clearOld = async () => { const s = await db.collection(QUEST_COL).where("qkey", "==", key).get(); await Promise.all(s.docs.map((d) => d.ref.delete())); };
   const createLobby = async () => {
     if (!db) return;
+    if (mode === "solo" && !soloSid) return;
     await clearOld();
     const seed = 1 + Math.floor(Math.random() * 9e4), ca = Date.now();
-    await db.collection(QUEST_COL).doc(key).set({ kind: "session", game: "aurarun", cls: classId, host: teacherName, status: "lobby", seed, levelVer: 1, unit: { book: "EW2", u: 3 }, feats: ["like_likes"], mins, goal: 0, createdAt: ca, startAt: 0, endsAt: 0, qbankVer: "like1", awardsOn: false, awardedPts: false, treasureDone: false });
+    await db.collection(QUEST_COL).doc(key).set({ kind: "session", game: "aurarun", cls: classId, host: teacherName, status: "lobby", seed, levelVer: 2, unit: { book: "EW2", u: 3 }, feats: ["like_likes"], mins, goal: 0, createdAt: ca, startAt: 0, endsAt: 0, qbankVer: "like1", awardsOn: false, awardedPts: false, treasureDone: false, mode, invited: mode === "solo" ? [soloSid] : null });
   };
   const startRun = () => { const now = Date.now(); const joined = playersRef.current.length || 1; db.collection(QUEST_COL).doc(key).update({ status: "countdown", startAt: now + 3000, endsAt: now + 3000 + mins * 60000, goal: 3 * joined }).catch(() => {}); };
   const pauseRun = () => { db.collection(QUEST_COL).doc(key).update({ status: "paused", pausedAt: Date.now() }).catch(() => {}); };
@@ -22072,17 +22396,19 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
   const closeGame = async () => { if (!db) return; await clearOld(); await db.collection(QUEST_COL).doc(key).delete().catch(() => {}); onClose(); };
   if (!flRunGateOk({ name: className })) return h("div", { style: { position: "fixed", inset: 0, background: "rgba(10,8,24,0.92)", zIndex: 320, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 } },
     h("div", { style: { background: "#1D1836", border: "1px solid #3B2E63", borderRadius: 16, padding: 24, maxWidth: 440, color: "#E7E4F5", textAlign: "center" } },
-      h("div", { style: { fontSize: 34 } }, "🏃"), h("div", { style: { fontWeight: 800, fontSize: 18, margin: "8px 0" } }, "Super Aura Run — prototip F1"),
-      h("div", { style: { fontSize: 14, color: "#B9B4D6" } }, "Prototipul se poate juca doar cu clasa Test. Alege clasa Test din stânga și redeschide jocul."),
+      h("div", { style: { fontSize: 34 } }, "🏃"), h("div", { style: { fontWeight: 800, fontSize: 18, margin: "8px 0" } }, "Super Aura Run — regândit"),
+      h("div", { style: { fontSize: 14, color: "#B9B4D6" } }, "Jocul se poate juca doar cu clasa Test. Alege clasa Test din stânga și redeschide jocul."),
       h("button", { onClick: onClose, style: { marginTop: 16, background: "#F5C542", color: "#17122A", border: "none", borderRadius: 10, padding: "10px 18px", fontWeight: 800, cursor: "pointer" } }, "Închide")));
   const ranked = flRunRank(players.map((p) => ({ ...p, dist: p.dist || 0 })));
   const starsTotal = players.reduce((a, p) => a + (p.stars || 0), 0);
   const timeLeft = game && game.endsAt && (game.status === "run" || game.status === "paused") ? Math.max(0, Math.ceil((game.endsAt - Date.now()) / 1000)) : null;
+  const staleOf = (p) => { const s = snapsRef.current[p.sid]; return !!(s && s.b && Date.now() - s.b.at > FL_RUN_STALE_MS && game && ["lobby", "run", "paused", "countdown"].includes(game.status)); };
+  const classStudents = (students || []).filter((s) => s.classId === classId);
   const btn = (label, fn, bg) => h("button", { onClick: fn, style: { background: bg || "#2E2850", color: "#fff", border: "1px solid #4C3A7D", borderRadius: 10, padding: "9px 14px", fontWeight: 700, cursor: "pointer", fontSize: 13 } }, label);
   return h("div", { style: { position: "fixed", inset: 0, background: "#12102A", zIndex: 320, overflowY: "auto", padding: 14 } },
     h("div", { style: { maxWidth: 1060, margin: "0 auto", color: "#E7E4F5" } },
       h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" } },
-        h("div", { style: { fontWeight: 900, fontSize: 20 } }, "🏃 Super Aura Run · ", className, " ", h("span", { style: { fontSize: 11, background: "#F5C542", color: "#17122A", borderRadius: 6, padding: "2px 7px", verticalAlign: "middle" } }, "PROTOTIP F1")),
+        h("div", { style: { fontWeight: 900, fontSize: 20 } }, "🏃 Super Aura Run · ", className, " ", h("span", { style: { fontSize: 11, background: "#F5C542", color: "#17122A", borderRadius: 6, padding: "2px 7px", verticalAlign: "middle" } }, "REGÂNDIT v878")),
         h("div", { style: { marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" } },
           !game && btn("Deschide lobby", createLobby, "#7C6BD9"),
           game && game.status === "lobby" && btn("▶ Pornește numărătoarea", startRun, "#22A06B"),
@@ -22093,26 +22419,32 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
           btn("✕ Ieși", onClose))),
       linkErr && h("div", { style: { color: "#F5C542", fontSize: 13, marginTop: 8 } }, "📡 Conexiune la joc întreruptă — se reîncearcă automat."),
       !game && h("div", { style: { marginTop: 14, background: "#1D1836", borderRadius: 12, padding: 16, fontSize: 14, color: "#B9B4D6" } },
-        "Durata rundei: ", [5, 6, 8].map((m) => h("button", { key: m, onClick: () => setMins(m), style: { margin: "0 4px", background: mins === m ? "#F5C542" : "#2E2850", color: mins === m ? "#17122A" : "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontWeight: 800, cursor: "pointer" } }, m + " min")),
-        h("div", { style: { marginTop: 10 } }, "Banca de întrebări: Like / Likes (EW2). Prototip F1: fără puncte, fără premii reale — prada e doar afișată.")),
+        h("div", null, "Modul: ", [["class", "👥 Toată clasa"], ["solo", "🧍 Lecție individuală"]].map(([m, label]) => h("button", { key: m, onClick: () => setMode(m), style: { margin: "0 4px", background: mode === m ? "#F5C542" : "#2E2850", color: mode === m ? "#17122A" : "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontWeight: 800, cursor: "pointer" } }, label))),
+        mode === "solo" && h("div", { style: { marginTop: 10 } }, "Elevul invitat (doar lui i se deschide jocul, automat): ",
+          h("select", { value: soloSid, onChange: (e) => setSoloSid(e.target.value), style: { background: "#2E2850", color: "#fff", border: "1px solid #4C3A7D", borderRadius: 8, padding: "6px 10px", fontWeight: 700 } },
+            h("option", { value: "" }, "— alege elevul —"),
+            classStudents.map((s) => h("option", { key: s.id, value: s.id }, s.name)))),
+        h("div", { style: { marginTop: 12 } }, "Durata rundei: ", [5, 6, 8].map((m) => h("button", { key: m, onClick: () => setMins(m), style: { margin: "0 4px", background: mins === m ? "#F5C542" : "#2E2850", color: mins === m ? "#17122A" : "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontWeight: 800, cursor: "pointer" } }, m + " min"))),
+        h("div", { style: { marginTop: 10 } }, "Jocul se deschide SINGUR pe dispozitivele elevilor din clasă — fără buton de intrare. Până la Play, elevii se încălzesc în zona de start. Banca de întrebări: Like / Likes (EW2). Fără puncte, fără premii reale — prada e doar afișată.")),
       game && h("div", { style: { marginTop: 12 } },
         h("canvas", { ref: canvasRef, width: 960, height: 540, style: { width: "100%", borderRadius: 14, border: "1px solid #3B2E63", background: "#17122A" } }),
         h("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10, fontSize: 14 } },
-          h("div", null, "Stare: ", h("b", null, game.status === "lobby" ? "Lobby — elevii intră acum" : game.status === "countdown" ? "Numărătoare…" : game.status === "run" ? "🏃 Runda rulează" : game.status === "paused" ? "⏸ Pauză" : "🏁 Runda s-a încheiat")),
+          h("div", null, "Stare: ", h("b", null, game.status === "lobby" ? "Lobby — elevii se încălzesc în zona de start" : game.status === "countdown" ? "Numărătoare…" : game.status === "run" ? "🏃 Runda rulează" : game.status === "paused" ? "⏸ Pauză" : "🏁 Runda s-a încheiat")),
+          game.mode === "solo" && h("div", null, "🧍 Lecție individuală"),
           h("div", null, "⭐ Stele clasă: ", h("b", null, starsTotal + (game.goal ? " / " + game.goal : ""))),
           timeLeft !== null && h("div", null, "⏱ ", h("b", null, Math.floor(timeLeft / 60) + ":" + String(timeLeft % 60).padStart(2, "0"))),
           h("div", null, "👥 În joc: ", h("b", null, String(players.length)))),
         h("div", { style: { marginTop: 10, background: "#1D1836", borderRadius: 12, padding: 14 } },
-          h("div", { style: { fontWeight: 800, marginBottom: 8 } }, game.status === "ended" ? "🏆 Podium + prada rundei (doar afișare în F1)" : "Clasament live"),
+          h("div", { style: { fontWeight: 800, marginBottom: 8 } }, game.status === "ended" ? "🏆 Podium + prada rundei (doar afișare)" : "Clasament live"),
           ranked.length === 0 && h("div", { style: { color: "#8A86A8", fontSize: 13 } }, "Niciun elev în joc încă."),
           ranked.map((p) => h("div", { key: p.sid, style: { display: "flex", gap: 10, alignItems: "center", padding: "6px 0", borderTop: "1px solid #2A2445", fontSize: 14, flexWrap: "wrap" } },
             h("span", { style: { fontWeight: 900, color: "#F5C542", minWidth: 30 } }, "#" + p.place),
-            h("span", { style: { fontWeight: 700 } }, p.name),
+            h("span", { style: { fontWeight: 700 } }, p.name, staleOf(p) ? " 📡" : ""),
             h("span", { style: { color: "#B9B4D6" } }, Math.round(p.dist || 0) + " m · ⭐ " + (p.stars || 0) + " · ✓ " + (p.correct || 0) + "/" + (p.answered || 0)),
             h("span", { style: { color: "#8A86A8" } }, (p.loot || []).length ? "🎒 " + (p.loot || []).map((id) => { const d = STICKERS.find((s) => s.id === id); return d ? d.label : id; }).join(", ") : "🎒 —")))))));
 }
 
-// ---------- ELEVUL: intrarea (banner) + jocul ----------
+// ---------- ELEVUL: deschidere automata + jocul ----------
 function FlAuraRunStudentEntry({ student, isParentView }) {
   const h = React.createElement;
   const db = getDb();
@@ -22120,25 +22452,25 @@ function FlAuraRunStudentEntry({ student, isParentView }) {
   const [game, setGame] = React.useState(null);
   const [open, setOpen] = React.useState(false);
   const [member, setMember] = React.useState(null);
+  const [exitedAt, setExitedAt] = React.useState(() => { try { return Number(localStorage.getItem("flRunExit_" + student.classId) || 0) || null; } catch (e) { return null; } });
   React.useEffect(() => listenAuthRole((r) => setMember(!!r)), []);
   React.useEffect(() => {
     if (!db || isParentView) return;
     return flWhenMember(() => flQuestSub(db.collection(QUEST_COL).doc(key), (d) => setGame(d.exists ? d.data() : null), () => {}));
   }, [key, isParentView]);
-  if (!game || isParentView || !member) return null;
-  if (!["lobby", "countdown", "run", "paused", "ended"].includes(game.status)) return null;
-  const join = () => {
-    const sup = typeof flSupportMode === "function" ? flSupportMode(student) : "";
-    db.collection(QUEST_COL).doc(key + "_p_" + student.id).set({ kind: "player", qkey: key, sid: student.id, name: flFirstName(student.name), wc: student.wcAvatar || null, at: Date.now(), gs: game.createdAt || 0, ...(sup === "abc" || sup === "simpleNav" ? { sup } : {}) }, { merge: true }).catch(() => {});
-    setOpen(true);
+  // Deschiderea automata: sesiunea prezentata de profesor deschide jocul
+  // singur, fara niciun buton (decizia e in flRunAutoOpen, pura si testata).
+  React.useEffect(() => {
+    if (!open && flRunAutoOpen(game, student.id, exitedAt, Date.now()) === "open") setOpen(true);
+  }, [game, open, exitedAt]);
+  if (!open || isParentView || !member) return null;
+  const close = () => {
+    const ca = (game && game.createdAt) || 0;
+    setExitedAt(ca);
+    try { localStorage.setItem("flRunExit_" + student.classId, String(ca)); } catch (e) {}
+    setOpen(false);
   };
-  return h(React.Fragment, null,
-    !open && h("div", { style: { background: "linear-gradient(135deg,#3B2E63,#7C2D12)", border: "1px solid #F5C542", borderRadius: 14, padding: "12px 14px", margin: "10px 0", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" } },
-      h("div", { style: { fontSize: 26 } }, "🏃"),
-      h("div", { style: { flex: 1, minWidth: 180 } }, h("div", { style: { fontWeight: 900, color: "#fff" } }, "Super Aura Run — joc live!"),
-        h("div", { style: { fontSize: 12.5, color: "#E7E4F5" } }, game.status === "ended" ? "Runda s-a încheiat — vezi ce ai adunat." : "Profesorul a deschis jocul. Alergi cu personajul tău, răspunzi la ❓ și aduni obiecte!")),
-      h("button", { onClick: join, style: { background: "#F5C542", color: "#17122A", border: "none", borderRadius: 10, padding: "10px 18px", fontWeight: 900, cursor: "pointer" } }, game.status === "ended" ? "Vezi prada 🎒" : "Intră ▶")),
-    open && h(FlAuraRunPlay, { student, onClose: () => setOpen(false) }));
+  return h(FlAuraRunPlay, { student, onClose: close });
 }
 function FlAuraRunPlay({ student, onClose }) {
   const h = React.createElement;
@@ -22148,7 +22480,7 @@ function FlAuraRunPlay({ student, onClose }) {
   const sup = typeof flSupportMode === "function" ? flSupportMode(student) || "" : "";
   const [game, setGame] = React.useState(null);
   const [players, setPlayers] = React.useState([]);
-  const [q, setQ] = React.useState(null); // {served, item, blockIdx, picked, ok}
+  const [q, setQ] = React.useState(null); // {served, item, blockIdx, picked, ok, gain}
   const [period, setPeriod] = React.useState(500); // degradare 2 Hz -> 1 Hz la erori de scriere
   const [portrait, setPortrait] = React.useState(false);
   const canvasRef = React.useRef(null);
@@ -22156,18 +22488,25 @@ function FlAuraRunPlay({ student, onClose }) {
   const [fit, setFit] = React.useState({ w: 0, h: 0 });
   const playersRef = React.useRef([]);
   const studentRef = React.useRef(student); studentRef.current = student;
-  const physRef = React.useRef({ x: 0, y: 0, vx: 0, vy: 0, onGround: true, dir: 1, t: 0, boostUntil: 0, slowUntil: 0 });
-  const inpRef = React.useRef({ left: false, right: false, jump: false });
+  const physRef = React.useRef({ x: 0, y: 0, vx: 0, vy: 0, onGround: true, dir: 1, t: 0, boostUntil: 0, slowUntil: 0, coyote: 0, jbufT: null, jcut: false, plat: null, landT: 0, fallV: 0 });
+  const inpRef = React.useRef({ left: false, right: false, jumpHeld: false });
   const gameRef = React.useRef(null); gameRef.current = game;
   const qRef = React.useRef(null); qRef.current = q;
   const bankRef = React.useRef(null); if (!bankRef.current) bankRef.current = flRunBank();
   const poolRef = React.useRef(null); if (!poolRef.current) poolRef.current = flRunLootPool();
   const levelRef = React.useRef(null);
   const snapsRef = React.useRef({});
-  const stateRef = React.useRef({ stars: 0, correct: 0, answered: 0, loot: [], lootIdx: new Set(), blocksHit: new Set(), finishedAt: null, hydrated: false });
+  const stateRef = React.useRef({ stars: 0, correct: 0, answered: 0, combo: 0, loot: [], lootIdx: new Set(), starIdx: new Set(), blocksHit: new Set(), cp: 0, finishedAt: null });
   const lastSentRef = React.useRef({ x: -1, y: -1, at: 0 });
+  const joinRef = React.useRef(0);
+  const prevStatusRef = React.useRef(null);
+  const camRef = React.useRef({ x0: 0, yBot: -40 });
+  const partsRef = React.useRef([]);
+  const dustRef = React.useRef(0);
+  const confettiRef = React.useRef(false);
+  const qualityRef = React.useRef({ ema: 16, level: 0, frames: 0 });
   const [, setTick] = React.useState(0);
-  if (game && game.seed && !levelRef.current) levelRef.current = flRunGenLevel(game.seed, poolRef.current);
+  if (game && game.seed && (!levelRef.current || levelRef.current.seed !== game.seed)) { const lv = flRunGenLevel(game.seed, poolRef.current); lv.seed = game.seed; levelRef.current = lv; }
   // Abonamente reziliente: sesiunea + jucatorii (tiparul flQuestSub).
   React.useEffect(() => {
     if (!db) return;
@@ -22180,90 +22519,154 @@ function FlAuraRunPlay({ student, onClose }) {
     }, () => {});
     return () => { u1 && u1(); u2 && u2(); };
   }, [key]);
-  // Hidratare / reconectare: acelasi document de jucator, aceeasi sesiune -> pozitia si prada revin.
+  const writeMine = (patch) => { if (!db) return; db.collection(QUEST_COL).doc(pid).update(patch).catch(() => { db.collection(QUEST_COL).doc(pid).set(patch, { merge: true }).catch(() => {}); }); };
+  // Intrarea in sesiune (o data per sesiune, pe createdAt): documentul de
+  // jucator se creeaza din montare — nu mai exista buton de intrare. La
+  // reconectare in aceeasi sesiune (gs == createdAt), starea revine din
+  // document; la sesiune noua, reset curat cu identitatea completa.
   React.useEffect(() => {
-    if (!db || !game || stateRef.current.hydrated) return;
-    stateRef.current.hydrated = true;
+    if (!db || !game) return;
+    const ca = game.createdAt || 0;
+    if (joinRef.current === ca) return;
+    joinRef.current = ca;
+    const S = stateRef.current;
+    physRef.current.t = Math.max(0, (Date.now() - ca) / 1000);
     db.collection(QUEST_COL).doc(pid).get().then((d) => {
       const p = d.exists ? d.data() : null;
-      if (p && p.gs === (game.createdAt || 0)) {
+      if (p && p.gs === ca) {
         physRef.current.x = p.x || 0; physRef.current.y = p.y || 0;
-        stateRef.current.stars = p.stars || 0; stateRef.current.correct = p.correct || 0; stateRef.current.answered = p.answered || 0;
-        stateRef.current.loot = (p.loot || []).slice(); stateRef.current.finishedAt = p.finishedAt || null;
-        // indicii de prada colectata se regasesc dupa pozitia obiectelor din nivel
-        const lv = levelRef.current; if (lv) lv.loot.forEach((it, i) => { if (stateRef.current.loot.includes(it.item) && Math.abs(it.x - (p.x || 0)) < 500) stateRef.current.lootIdx.add(i); });
+        S.stars = p.stars || 0; S.correct = p.correct || 0; S.answered = p.answered || 0; S.combo = p.combo || 0; S.cp = p.cp || 0;
+        S.loot = (p.loot || []).slice(); S.finishedAt = p.finishedAt || null;
+        S.starIdx = new Set(p.stok || []);
+        const lv = levelRef.current; if (lv) lv.loot.forEach((it, i) => { if (S.loot.includes(it.item) && Math.abs(it.x - (p.x || 0)) < 500) S.lootIdx.add(i); });
       } else {
-        db.collection(QUEST_COL).doc(pid).set({ x: 0, y: 0, vx: 0, dir: 1, anim: "idle", stars: 0, correct: 0, answered: 0, dist: 0, loot: [], finishedAt: null, gs: game.createdAt || 0 }, { merge: true }).catch(() => {});
+        S.stars = 0; S.correct = 0; S.answered = 0; S.combo = 0; S.cp = 0; S.loot = []; S.lootIdx = new Set(); S.starIdx = new Set(); S.blocksHit = new Set(); S.finishedAt = null;
+        const ident = { kind: "player", qkey: key, sid: student.id, name: flFirstName(student.name), wc: student.wcAvatar || null, gs: ca, x: 0, y: 0, vx: 0, dir: 1, anim: "idle", stars: 0, correct: 0, answered: 0, combo: 0, dist: 0, loot: [], stok: [], cp: 0, finishedAt: null, at: Date.now() };
+        if (sup === "abc" || sup === "simpleNav") ident.sup = sup;
+        db.collection(QUEST_COL).doc(pid).set(ident, { merge: true }).catch(() => {});
       }
       setTick((t) => t + 1);
     }).catch(() => {});
   }, [game && game.createdAt]);
-  const writeMine = (patch) => { if (!db) return; db.collection(QUEST_COL).doc(pid).update(patch).catch(() => { db.collection(QUEST_COL).doc(pid).set(patch, { merge: true }).catch(() => {}); }); };
-  // Publicarea pozitiei: 2 Hz (500 ms) cu heartbeat; la eroare, degradare la 1 Hz.
+  // La numaratoare: toata lumea la poarta de start, stare curata (incalzirea
+  // din lobby nu se mosteneste in cursa).
+  React.useEffect(() => {
+    const s = game && game.status;
+    if (s === "countdown" && prevStatusRef.current && prevStatusRef.current !== "countdown") {
+      const S = stateRef.current, p = physRef.current;
+      p.x = 40; p.y = 0; p.vx = 0; p.vy = 0; p.boostUntil = 0; p.slowUntil = 0;
+      S.stars = 0; S.correct = 0; S.answered = 0; S.combo = 0; S.cp = 0; S.loot = []; S.lootIdx = new Set(); S.starIdx = new Set(); S.blocksHit = new Set(); S.finishedAt = null;
+      setQ(null);
+      writeMine({ x: 40, y: 0, vx: 0, stars: 0, correct: 0, answered: 0, combo: 0, dist: 40, loot: [], stok: [], cp: 0, finishedAt: null });
+    }
+    prevStatusRef.current = s;
+  }, [game && game.status]);
+  // Publicarea pozitiei: 2 Hz (500 ms) cu heartbeat, INCLUSIV in lobby
+  // (incalzirea se vede pe tabla); la eroare, degradare la 1 Hz.
   React.useEffect(() => {
     const iv = setInterval(() => {
-      const g = gameRef.current; if (!g || !["countdown", "run", "paused"].includes(g.status)) return;
+      const g = gameRef.current; if (!g || !["lobby", "countdown", "run", "paused"].includes(g.status)) return;
       const p = physRef.current, last = lastSentRef.current, now = Date.now();
       const moved = Math.abs(p.x - last.x) > 1 || Math.abs(p.y - last.y) > 1;
       if (!moved && now - last.at < 2000) return;
       lastSentRef.current = { x: p.x, y: p.y, at: now };
-      const patch = { x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), dir: p.dir, anim: qRef.current ? "walk" : p.vy !== 0 ? "jump" : p.vx !== 0 ? "run" : "idle", at: now, dist: Math.round(p.x) };
+      const S = stateRef.current;
+      const patch = { x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), dir: p.dir, anim: qRef.current ? "walk" : p.vy !== 0 ? "jump" : p.vx !== 0 ? "run" : "idle", at: now, dist: Math.round(p.x), cp: S.cp };
       if (!db) return;
       db.collection(QUEST_COL).doc(pid).update(patch).catch(() => { setPeriod(1000); db.collection(QUEST_COL).doc(pid).set(patch, { merge: true }).catch(() => {}); });
     }, period);
     return () => clearInterval(iv);
   }, [period]);
-  // Bucla de joc: fizica la pas fix 1/60 + randare pe canvas.
+  // Un pas de joc (apelat din bucla, la 1/60, cu scala de timp a intrebarii).
+  const stepOnce = (dtS, status) => {
+    const p = physRef.current, S = stateRef.current, lv = levelRef.current, g = gameRef.current;
+    if (!lv || !g) return;
+    const prevX = p.x;
+    const inp = qRef.current ? { walk: true } : status === "countdown" ? {} : { left: inpRef.current.left, right: inpRef.current.right, jumpHeld: inpRef.current.jumpHeld };
+    const np = flRunStep(p, inp, dtS, lv);
+    Object.assign(p, np);
+    if (np.jumped) flRunBlip("jump");
+    if (np.sprung || np.bounced) flRunBlip("spring");
+    if (status === "lobby") { if (p.x > FL_RUN_ZONE) p.x = FL_RUN_ZONE; return; }
+    if (status !== "run") return;
+    // Blocuri ❓: traversarea unui bloc neincercat deschide intrebarea (slow motion, nu oprire).
+    if (!qRef.current && !S.finishedAt) lv.blocks.forEach((b, bi) => {
+      if (!S.blocksHit.has(bi) && prevX < b.x && p.x >= b.x) {
+        S.blocksHit.add(bi);
+        const item = flRunItemFor(bankRef.current, sup, S.answered + bi);
+        const served = flRunServe(item, sup, (g.seed || 1) * 31 + S.answered * 7 + bi);
+        setQ({ served, item, blockIdx: bi, picked: null, ok: null, gain: 0 });
+        if (sup === "abc" || item.kind === "hear") flRunSpeak(item.kind === "hear" && item.say ? item.say : served.text);
+      }
+    });
+    // Stele din lume (colectare per-elev).
+    if (!S.finishedAt) (lv.starTokens || []).forEach((tk, i) => {
+      if (!S.starIdx.has(i) && Math.abs(p.x - tk.x) < 42 && Math.abs(p.y - tk.y) < 120) {
+        S.starIdx.add(i); S.stars += 1; flRunBlip("star");
+        flRunSpawnP(partsRef.current, "star", p.x, p.y + 40, 10);
+        writeMine({ stars: S.stars, stok: [...S.starIdx] });
+      }
+    });
+    // Prada: colectare per-elev (instantele sunt ale fiecaruia).
+    if (!S.finishedAt) lv.loot.forEach((it, i) => {
+      if (!S.lootIdx.has(i) && Math.abs(p.x - it.x) < 42 && Math.abs(p.y - it.y) < 130) {
+        S.lootIdx.add(i); S.loot = [...S.loot, it.item];
+        writeMine({ loot: S.loot });
+      }
+    });
+    // Steaguri de control.
+    const ncp = (lv.checkpoints || []).filter((cx) => p.x >= cx).length;
+    if (ncp > S.cp) { S.cp = ncp; writeMine({ cp: S.cp }); }
+    // Sosire.
+    if (p.x >= FL_RUN_LEN && !S.finishedAt) { S.finishedAt = Date.now(); flRunBlip("finish"); flRunSpawnP(partsRef.current, "confetti", p.x, p.y + 30, 42); writeMine({ finishedAt: S.finishedAt, dist: FL_RUN_LEN }); }
+    // Praf la alergare (doar la calitate plina).
+    if (p.onGround && Math.abs(p.vx) > 60 && qualityRef.current.level === 0) { dustRef.current += dtS; if (dustRef.current > 0.09) { dustRef.current = 0; flRunSpawnP(partsRef.current, "dust", p.x - p.dir * 14, p.y + 2, 1); } }
+  };
+  // Bucla de joc: fizica la pas fix 1/60 + randare pe canvas. Efect cu
+  // dependente [] (lectia v876: NU depinde de [players]); colegii vin din
+  // playersRef, sinele din physRef — predictie locala imediata.
   React.useEffect(() => {
     let raf = 0, last = performance.now(), acc = 0;
     const loop = (nowMs) => {
       raf = requestAnimationFrame(loop);
       const cv = canvasRef.current; if (!cv) return;
       const ctx = cv.getContext("2d"); if (!ctx) return;
-      const g = gameRef.current, lv = levelRef.current;
+      const fStart = performance.now();
+      const g = gameRef.current, lv = levelRef.current, p = physRef.current, S = stateRef.current;
       let dt = Math.min(0.1, (nowMs - last) / 1000); last = nowMs;
-      const p = physRef.current, S = stateRef.current;
-      if (g && lv && g.status === "run") {
-        acc += dt;
-        while (acc >= 1 / 60) {
-          acc -= 1 / 60;
-          const prevX = p.x;
-          const inp = qRef.current ? { walk: true } : inpRef.current; // la intrebare: mers-alaturi automat
-          const np = flRunStep(p, inp, 1 / 60, lv);
-          Object.assign(p, np);
-          // Blocuri ❓: traversarea unui bloc neincercat deschide intrebarea.
-          if (!qRef.current && !S.finishedAt) lv.blocks.forEach((b, bi) => {
-            if (!S.blocksHit.has(bi) && prevX < b.x && p.x >= b.x) {
-              S.blocksHit.add(bi);
-              const item = flRunItemFor(bankRef.current, sup, S.answered + bi);
-              const served = flRunServe(item, sup, (g.seed || 1) * 31 + S.answered * 7 + bi);
-              setQ({ served, item, blockIdx: bi, picked: null, ok: null });
-              if (sup === "abc" || item.kind === "hear") flRunSpeak(item.kind === "hear" && item.say ? item.say : served.text);
-            }
-          });
-          // Prada: colectare per-elev (instantele sunt ale fiecaruia).
-          if (!S.finishedAt) lv.loot.forEach((it, i) => {
-            if (!S.lootIdx.has(i) && Math.abs(p.x - it.x) < 42 && Math.abs(p.y - it.y) < 130) {
-              S.lootIdx.add(i); S.loot = [...S.loot, it.item];
-              writeMine({ loot: S.loot });
-            }
-          });
-          if (p.x >= FL_RUN_LEN && !S.finishedAt) { S.finishedAt = Date.now(); writeMine({ finishedAt: S.finishedAt, dist: FL_RUN_LEN }); }
-        }
+      const status = g && g.status;
+      if (g && lv && (status === "run" || status === "lobby" || status === "countdown")) {
+        acc += dt * flRunTimeScale(qRef.current && qRef.current.picked === null ? 1 : 0);
+        let guard = 0;
+        while (acc >= 1 / 60 && guard++ < 8) { acc -= 1 / 60; stepOnce(1 / 60, status); }
+        if (guard >= 8) acc = 0;
       }
-      // Randare
-      const camX = Math.max(0, Math.min(FL_RUN_LEN - 900, p.x - 320));
+      flRunStepParticles(partsRef.current, dt);
+      if (status === "ended" && lv && !confettiRef.current) { confettiRef.current = true; flRunSpawnP(partsRef.current, "confetti", p.x, p.y + 40, 50); }
+      if (status !== "ended") confettiRef.current = false;
+      const W = cv.width, H = cv.height;
       if (lv) {
-        flRunDrawWorld(ctx, cv.width, cv.height, lv, camX, S.lootIdx, nowMs);
-        playersRef.current.forEach((pl) => { if (pl.sid === studentRef.current.id) return; const s = snapsRef.current[pl.sid]; const pos = s && s.b ? flRunInterp(s.a, s.b, Date.now()) : { x: pl.x || 0, y: pl.y || 0 }; flRunDrawChar(ctx, cv.width, cv.height, camX, pos.x, pos.y, pl.wc, pl.name, pl.dir || 1, false); });
-        flRunDrawChar(ctx, cv.width, cv.height, camX, p.x, p.y, studentRef.current.wcAvatar, flFirstName(studentRef.current.name), p.dir, true);
-      } else { ctx.fillStyle = "#17122A"; ctx.fillRect(0, 0, cv.width, cv.height); ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui"; ctx.textAlign = "center"; ctx.fillText("Se încarcă jocul…", cv.width / 2, cv.height / 2); }
+        const sc = H / 300, vw = W / sc;
+        const tx0 = Math.max(-80, Math.min(FL_RUN_LEN + 80 - vw, p.x - vw * 0.36));
+        const tyb = Math.max(-30, Math.min(200, p.y - 110));
+        const cam = camRef.current, kk = Math.min(1, dt * 7 + 0.2);
+        cam.x0 += (tx0 - cam.x0) * kk; cam.yBot += (tyb - cam.yBot) * kk;
+        const camObj = { x0: cam.x0, yBot: cam.yBot, sc };
+        flRunDrawWorld(ctx, W, H, lv, camObj, { loot: S.lootIdx, stars: S.starIdx, cp: S.cp, gate: status === "lobby", particles: partsRef.current, quality: qualityRef.current.level, tSec: p.t }, nowMs);
+        if (g && (status === "run" || status === "countdown")) flRunDrawBuddy(ctx, W, H, camObj, flRunGhostX(status === "run" ? (Date.now() - (g.startAt || Date.now())) / 1000 : 0, lv), 0, nowMs);
+        playersRef.current.forEach((pl) => { if (pl.sid === studentRef.current.id) return; const s = snapsRef.current[pl.sid]; const pos = s && s.b ? flRunInterp(s.a, s.b, Date.now()) : { x: pl.x || 0, y: pl.y || 0 }; flRunDrawChar(ctx, W, H, camObj, pos.x, pos.y, pl.wc, pl.name, pl.dir || 1, false, {}); });
+        const sq = p.landT && p.t - p.landT < 0.18 ? Math.sin((p.t - p.landT) / 0.18 * Math.PI) * Math.min(1, 0.35 + (p.fallV || 0) / 900) : 0;
+        flRunDrawChar(ctx, W, H, camObj, p.x, p.y, studentRef.current.wcAvatar, flFirstName(studentRef.current.name), p.dir, true, { squash: sq, boost: qualityRef.current.level < 2 && p.boostUntil > p.t });
+      } else { ctx.fillStyle = "#17122A"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui"; ctx.textAlign = "center"; ctx.fillText(g ? "Se încarcă jocul…" : "Jocul a fost închis de profesor.", W / 2, H / 2); }
+      // Calitate adaptiva: media mobila a timpului de cadru decide nivelul.
+      const fMs = performance.now() - fStart;
+      const Q = qualityRef.current; Q.ema = Q.ema * 0.94 + fMs * 0.06; Q.frames += 1;
+      if (Q.frames % 30 === 0) Q.level = flRunQualityStep(Q.ema, Q.level);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, []);
-  // Masurarea cutiei reale a scenei (v876): scena se incadreaza scale-to-fit in
-  // spatiul ramas efectiv, oricare ar fi el (ecran intreg sau previzualizare).
+  // Masurarea cutiei reale a scenei (v876) + bitmap cu DPR plafonat la 2.
   React.useEffect(() => {
     const el = stageRef.current; if (!el) return;
     const measure = () => { const r = flRunFit(el.clientWidth || 0, el.clientHeight || 0); setFit((f) => (f.w === r.w && f.h === r.h ? f : r)); };
@@ -22273,10 +22676,16 @@ function FlAuraRunPlay({ student, onClose }) {
     window.addEventListener("resize", measure);
     return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", measure); };
   }, []);
+  React.useEffect(() => {
+    const cv = canvasRef.current; if (!cv || !fit.w) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(320, Math.round(fit.w * dpr)), hh = Math.max(180, Math.round(fit.h * dpr));
+    if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
+  }, [fit]);
   // Tastatura + orientare
   React.useEffect(() => {
-    const dn = (e) => { if (e.key === "ArrowLeft") inpRef.current.left = true; if (e.key === "ArrowRight") inpRef.current.right = true; if (e.key === "ArrowUp" || e.key === " ") { inpRef.current.jump = true; setTimeout(() => { inpRef.current.jump = false; }, 120); } };
-    const up = (e) => { if (e.key === "ArrowLeft") inpRef.current.left = false; if (e.key === "ArrowRight") inpRef.current.right = false; };
+    const dn = (e) => { if (e.key === "ArrowLeft") inpRef.current.left = true; if (e.key === "ArrowRight") inpRef.current.right = true; if ((e.key === "ArrowUp" || e.key === " ") && !e.repeat) { physRef.current.jbufT = physRef.current.t; inpRef.current.jumpHeld = true; flRunAudioUnlock(); } };
+    const up = (e) => { if (e.key === "ArrowLeft") inpRef.current.left = false; if (e.key === "ArrowRight") inpRef.current.right = false; if (e.key === "ArrowUp" || e.key === " ") inpRef.current.jumpHeld = false; };
     const rs = () => setPortrait(window.innerHeight > window.innerWidth);
     window.addEventListener("keydown", dn); window.addEventListener("keyup", up); window.addEventListener("resize", rs); rs();
     return () => { window.removeEventListener("keydown", dn); window.removeEventListener("keyup", up); window.removeEventListener("resize", rs); };
@@ -22286,10 +22695,11 @@ function FlAuraRunPlay({ student, onClose }) {
     const S = stateRef.current, p = physRef.current;
     const ok = !!opt.ok;
     S.answered += 1;
-    if (ok) { S.stars += 1; S.correct += 1; p.boostUntil = p.t + 3; }
-    else if (sup !== "abc") { p.slowUntil = p.t + (sup === "simpleNav" ? 1 : 2); }
-    setQ({ ...q, picked: opt.t, ok });
-    writeMine({ stars: S.stars, correct: S.correct, answered: S.answered });
+    let gain = 0;
+    if (ok) { S.combo += 1; gain = flRunComboStars(S.combo); S.stars += gain; S.correct += 1; p.boostUntil = p.t + 3; flRunBlip("correct"); flRunSpawnP(partsRef.current, "star", p.x, p.y + 50, 12); }
+    else { S.combo = 0; flRunBlip("wrong"); if (sup !== "abc") p.slowUntil = p.t + (sup === "simpleNav" ? 1 : 2); }
+    setQ({ ...q, picked: opt.t, ok, gain });
+    writeMine({ stars: S.stars, correct: S.correct, answered: S.answered, combo: S.combo });
     setTimeout(() => setQ(null), ok ? 900 : 1700);
   };
   const S = stateRef.current;
@@ -22297,14 +22707,14 @@ function FlAuraRunPlay({ student, onClose }) {
   const myPlace = (myRank.find((pl) => pl.sid === student.id) || {}).place;
   const ended = game && game.status === "ended";
   const cd = game && game.status === "countdown" && game.startAt ? Math.max(0, Math.ceil((game.startAt - Date.now()) / 1000)) : null;
-  const hold = (k) => ({ onPointerDown: (e) => { e.preventDefault(); inpRef.current[k] = true; if (k === "jump") setTimeout(() => { inpRef.current.jump = false; }, 130); }, onPointerUp: () => { if (k !== "jump") inpRef.current[k] = false; }, onPointerLeave: () => { if (k !== "jump") inpRef.current[k] = false; }, onContextMenu: (e) => e.preventDefault() });
+  const hold = (k) => ({ onPointerDown: (e) => { e.preventDefault(); flRunAudioUnlock(); inpRef.current[k] = true; }, onPointerUp: () => { inpRef.current[k] = false; }, onPointerLeave: () => { inpRef.current[k] = false; }, onContextMenu: (e) => e.preventDefault() });
   const bigBtn = { width: 72, height: 72, borderRadius: "50%", border: "2px solid #F5C542", background: "rgba(23,18,42,0.75)", color: "#fff", fontSize: 26, fontWeight: 900, touchAction: "none", userSelect: "none", cursor: "pointer" };
-  return h("div", { style: { position: "fixed", inset: 0, background: "#12102A", zIndex: 330, overflowY: "auto", padding: 10 } },
+  return h("div", { onPointerDown: () => flRunAudioUnlock(), style: { position: "fixed", inset: 0, background: "#12102A", zIndex: 330, overflowY: "auto", padding: 10 } },
     h("div", { style: { maxWidth: 980, margin: "0 auto", color: "#E7E4F5", display: "flex", flexDirection: "column", height: "100%" } },
       h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" } },
         h("div", { style: { fontWeight: 900, fontSize: 17 } }, "🏃 Super Aura Run"),
-        h("div", { style: { fontSize: 13, color: "#B9B4D6" } }, "⭐ ", S.stars, " · 🎒 ", S.loot.length, myPlace ? " · Locul tău: " + myPlace : ""),
-        game && game.status === "lobby" && h("div", { style: { fontSize: 13, color: "#F5C542" } }, "Lobby — așteaptă pornirea profesorului…"),
+        h("div", { style: { fontSize: 13, color: "#B9B4D6" } }, "⭐ ", S.stars, " · 🎒 ", S.loot.length, " · 🚩 ", S.cp, "/", (levelRef.current ? (levelRef.current.checkpoints || []).length : 2), S.combo >= 2 ? " · 🔥 Combo ×" + flRunComboStars(S.combo + 1) : "", myPlace ? " · Locul tău: " + myPlace : ""),
+        game && game.status === "lobby" && h("div", { style: { fontSize: 13, color: "#F5C542" } }, "Încălzire — aleargă și sari liber! Cursa începe când pornește profesorul."),
         cd !== null && h("div", { style: { fontSize: 22, fontWeight: 900, color: "#F5C542" } }, cd > 0 ? String(cd) : "GO!"),
         game && game.status === "paused" && h("div", { style: { fontSize: 13, color: "#F5C542" } }, "⏸ Pauză"),
         S.finishedAt && !ended && h("div", { style: { fontSize: 13, color: "#4ADE80", fontWeight: 800 } }, "🏁 Ai terminat!"),
@@ -22317,17 +22727,17 @@ function FlAuraRunPlay({ student, onClose }) {
           h("div", { style: { display: "flex", gap: 10, pointerEvents: "auto" } },
             h("button", { ...hold("left"), style: bigBtn }, "◀"),
             h("button", { ...hold("right"), style: bigBtn }, "▶")),
-          h("button", { ...hold("jump"), style: { ...bigBtn, width: 84, height: 84, background: "rgba(245,197,66,0.85)", color: "#17122A", pointerEvents: "auto" } }, "SARI")),
-        q && h("div", { style: { position: "absolute", inset: 0, background: "rgba(10,8,24,0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 } },
+          h("button", { onPointerDown: (e) => { e.preventDefault(); flRunAudioUnlock(); physRef.current.jbufT = physRef.current.t; inpRef.current.jumpHeld = true; }, onPointerUp: () => { inpRef.current.jumpHeld = false; }, onPointerLeave: () => { inpRef.current.jumpHeld = false; }, onContextMenu: (e) => e.preventDefault(), style: { ...bigBtn, width: 84, height: 84, background: "rgba(245,197,66,0.85)", color: "#17122A", pointerEvents: "auto" } }, "SARI")),
+        q && h("div", { style: { position: "absolute", inset: 0, background: "rgba(10,8,24,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 } },
           h("div", { style: { background: "#1D1836", border: "2px solid #F5C542", borderRadius: 16, padding: 18, maxWidth: 520, width: "100%" } },
-            h("div", { style: { fontSize: 15, fontWeight: 700, marginBottom: 6 } }, "❓ ", q.served.text),
+            h("div", { style: { fontSize: 15, fontWeight: 700, marginBottom: 6 } }, "❓ ", q.served.text, h("span", { style: { fontSize: 11.5, color: "#B9B4D6", fontWeight: 600 } }, "  · lumea curge încet cât răspunzi…")),
             sup === "abc" && h("button", { onClick: () => flRunSpeak(q.item.kind === "hear" && q.item.say ? q.item.say : q.served.text), style: { background: "#2E2850", color: "#fff", border: "1px solid #4C3A7D", borderRadius: 8, padding: "6px 12px", cursor: "pointer", marginBottom: 8 } }, "🔊 Ascultă întrebarea"),
             q.served.options.map((o) => h("button", { key: o.t, onClick: () => answer(o), disabled: q.picked !== null, style: { display: "block", width: "100%", textAlign: "left", margin: "6px 0", padding: "12px 14px", borderRadius: 10, border: "1px solid #4C3A7D", cursor: "pointer", fontSize: 15, fontWeight: 700, background: q.picked === null ? "#2E2850" : o.ok ? "#22A06B" : q.picked === o.t ? "#B4453C" : "#2E2850", color: "#fff" } }, o.t)),
-            q.picked !== null && h("div", { style: { marginTop: 8, fontSize: 13.5, color: q.ok ? "#4ADE80" : "#F5C542" } }, q.ok ? "⭐ Corect! Ai primit un impuls de viteză." : "Greșeala e informație: " + q.served.word)))),
+            q.picked !== null && h("div", { style: { marginTop: 8, fontSize: 13.5, color: q.ok ? "#4ADE80" : "#F5C542" } }, q.ok ? "⭐ Corect! +" + (q.gain || 1) + "⭐ și un impuls de viteză." + (S.combo >= 2 ? " 🔥 Combo ×" + flRunComboStars(S.combo) + "!" : "") : "Greșeala e informație: " + q.served.word)))),
         ),
       ended && h("div", { style: { marginTop: 12, background: "#1D1836", borderRadius: 12, padding: 16 } },
         h("div", { style: { fontWeight: 900, fontSize: 16 } }, "🏁 Runda s-a încheiat", myPlace ? " — locul " + myPlace : ""),
-        h("div", { style: { fontSize: 13.5, color: "#B9B4D6", marginTop: 4 } }, "⭐ ", S.stars, " stele · ✓ ", S.correct, "/", S.answered, " răspunsuri. Prada ta din prototip (doar trofee de afișare):"),
+        h("div", { style: { fontSize: 13.5, color: "#B9B4D6", marginTop: 4 } }, "⭐ ", S.stars, " stele · ✓ ", S.correct, "/", S.answered, " răspunsuri. Prada ta (doar trofee de afișare):"),
         h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 } },
           S.loot.length === 0 && h("div", { style: { color: "#8A86A8", fontSize: 13 } }, "N-ai adunat obiecte runda aceasta."),
           S.loot.map((id, i) => { const d = STICKERS.find((s) => s.id === id); const img = flRunLootImg(id); return h("div", { key: i, style: { width: 86, textAlign: "center", background: "#151225", border: "1px solid #2E2850", borderRadius: 10, padding: 8 } }, img ? h("img", { src: img.src, style: { width: 44, height: 44, objectFit: "contain" } }) : h("div", { style: { fontSize: 24 } }, "🎁"), h("div", { style: { fontSize: 10.5, color: "#C7C8E0", marginTop: 4 } }, d ? d.label : id)); })))));
@@ -25720,7 +26130,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.855";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.856";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

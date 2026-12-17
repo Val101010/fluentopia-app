@@ -10250,7 +10250,7 @@ function FlDefLesson({ cls, classId, students, classes, updateStudents, teacherN
   const st = classStudents.find((s) => s.id === sid) || null;
   const set = flDefSet(setId); const wd = order.length ? set.words[order[Math.min(wi, order.length - 1)]] : null;
   const passage = wd ? flDefPassage(set, wd) : null;
-  React.useEffect(() => listenCommunity(docId, setLive), [docId]);
+  React.useEffect(() => flLiveQListen(docId, setLive), [docId]);
   React.useEffect(() => () => { try { recRef.current && recRef.current.stop(); } catch (e) {} try { recAudioRef.current && recAudioRef.current.stop(); } catch (e) {} }, []);
   React.useEffect(() => { if (phase !== "reading") return; const iv = setInterval(() => setTick((x) => x + 1), 500); return () => clearInterval(iv); }, [phase]);
   const rd = live && live.rd && sid ? live.rd[sid] : null; const sess = live && live.sess;
@@ -10365,7 +10365,7 @@ function FlReadLesson({ cls, classId, students, updateStudents, teacherName, onC
   const st = (students || []).find((s) => s.id === sid) || null;
   const lvOf = (s) => (s && (lvl[s.id] || s.readLvl)) || (cls && cls.readLvl) || "A2.2";
   const p = flReadP(pid);
-  React.useEffect(() => listenCommunity(docId, setLive), [docId]);
+  React.useEffect(() => flLiveQListen(docId, setLive), [docId]);
   React.useEffect(() => { const k = (e) => { if (mode !== "prep" || (/input|select|textarea/i.test((e.target && e.target.tagName) || "") && e.target.closest && e.target.closest("#read-box"))) return; if (e.key === "ArrowRight") setPi((x) => Math.min(6, x + 1)); if (e.key === "ArrowLeft") setPi((x) => Math.max(0, x - 1)); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [mode]);
   React.useEffect(() => () => { try { recRef.current && recRef.current.stop(); speechSynthesis.cancel(); } catch (e) {} try { recAudioRef.current && recAudioRef.current.stop(); } catch (e) {} }, []);
   React.useEffect(() => { if (phase !== "reading") return; const iv = setInterval(() => setTick((x) => x + 1), 500); return () => clearInterval(iv); }, [phase]);
@@ -10481,9 +10481,9 @@ function FlReadLesson({ cls, classId, students, updateStudents, teacherName, onC
 // ---------- elevul: când e rândul lui, textul apare în aplicație; îl ascultă telefonul ----------
 function FlReadLiveStudent({ student }) {
   const h = React.createElement; const [live, setLive] = React.useState(null); const [state, setState] = React.useState("idle"); const [tx, setTx] = React.useState(""); const recRef = React.useRef(null); const t0Ref = React.useRef(0); const lastW = React.useRef(0); const [closed, setClosed] = React.useState("");
-  const docId = student && student.classId ? "read_" + student.classId : ""; React.useEffect(() => (docId ? listenCommunity(docId, setLive) : undefined), [docId]);
+  const docId = student && student.classId ? "read_" + student.classId : ""; React.useEffect(() => (docId ? flLiveQListen(docId, setLive) : undefined), [docId]);
   const liveTs = live ? (Number(live.startedAt) || Date.parse(live.at || "") || 0) : 0; const liveStale = !!liveTs && Date.now() - liveTs > 3 * 60 * 60 * 1000; const mine = live && live.on && !liveStale && live.reader === student.id && live.sess && closed !== live.sess; const p = mine ? flReadP(live.pid) : null; const ph = live && live.phase;
-  const write = (patch, force) => { const now = Date.now(); if (!force && now - lastW.current < 900) return; lastW.current = now; const db = getDb(); if (db) db.collection(FL_READ_COL).doc(docId).set({ rd: { [student.id]: { sess: live.sess, ...patch } } }, { merge: true }).catch(() => {}); };
+  const write = (patch, force) => { const now = Date.now(); if (!force && now - lastW.current < 900) return; lastW.current = now; const db = getDb(); if (!db) return; const entry = { sess: live.sess, ...patch }; const ref = db.collection(FL_READ_COL).doc(docId); try { ref.update({ ["rd." + student.id]: entry }).catch(() => { try { ref.set({ rd: { [student.id]: entry } }, { merge: true }).catch(() => {}); } catch (e) {} }); } catch (e) { try { ref.set({ rd: { [student.id]: entry } }, { merge: true }).catch(() => {}); } catch (e2) {} } };
   React.useEffect(() => { if (!mine || ph !== "reading") { if (recRef.current) { try { recRef.current.stop(); } catch (e) {} recRef.current = null; } if (state === "on") setState("idle"); } }, [mine, ph]);
   React.useEffect(() => { setState("idle"); setTx(""); }, [live && live.sess]);
   const ok = React.useMemo(() => (p ? flReadAlign(flReadTokens(p.t).norm, flReadHeard(tx)) : null), [p && p.id, tx]);
@@ -24864,7 +24864,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.851";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.852";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

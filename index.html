@@ -22179,6 +22179,15 @@ function FlGameHub({ onClose }) {
 //    interpolare pentru colegi si degradare la 1 Hz.
 // F1 ramane fara efecte economice: fara puncte, premii reale, expAlbum,
 // lacune sau evenimente DIG (dovedit static si in bancul de simulare).
+// v881 (v2.859): banca de intrebari e acum NATIVA jocului (FL_RUN_QBANK:
+// tulpini <= 6 cuvinte, optiuni <= 3 cuvinte, etichetate pe aptitudine,
+// trasatura/set si banda de nivel; servire pe banda elevului cu rotire de
+// aptitudine si fara repetare in runda) — jocul NU mai imprumuta itemii
+// lungi de lectie Like/Likes (banca de lectie ramane neatinsa). Coliziunile
+// cu blocurile ❓ si cu baloanele sunt pe CUTII BALEIATE (atingere vizibila,
+// imuna la tunelare), cu coada de blocuri traversate in timpul unei
+// intrebari deschise. Ecranul de final numeste prada „obiecte ATINSE in
+// cursa” (nu premii) si o afiseaza stins, fara cadru de castig.
 const FL_RUN_LEN = 4200, FL_RUN_GRAV = 1900, FL_RUN_V = 230, FL_RUN_BOOSTV = 340, FL_RUN_SLOWV = 130, FL_RUN_JUMPV = 680, FL_RUN_WALK = 60, FL_RUN_CLOUDV = 950;
 const FL_RUN_SPRINGV = 1180, FL_RUN_COYOTE = 0.1, FL_RUN_JBUF = 0.12, FL_RUN_ZONE = 600, FL_RUN_STALE_MS = 2500;
 // v879 — sincronizare: publicare adaptiva (miscare vs repaus), randare pe
@@ -22228,6 +22237,31 @@ function flRunGenLevel(seed, pool) {
   loot.sort((a, b) => a.x - b.x);
   return { len: FL_RUN_LEN, platforms, blocks, clouds, loot, springs, checkpoints, starTokens };
 }
+// ---------- v881: coliziuni pe cutii, baleiate (anti-tunelare) ----------
+// Geometria e cea din DESEN (flRunDrawWorld / flRunDrawChar): personajul are
+// picioarele la (x, y) si ocupa 58x58 deasupra picioarelor; blocul ❓ e un
+// cub de 34x34 cu baza la b.y (deci y in [b.y-34, b.y]); obiectele de prada
+// si jetoanele-stea sunt desenate centrate la (x, y+34), ~30x30 (cutie de
+// atins 40x40, cu marja). Inainte (v875–v880), blocul se deschidea la simpla
+// traversare a lui b.x, la orice inaltime (si se pierdea daca traversarea
+// cadea in timpul unei intrebari deschise), iar prada se culegea cu
+// |dy| < 130 in jurul picioarelor — fara atingere vizibila, in ambele sensuri.
+function flRunCharBox(x, y) { return { x0: x - 29, x1: x + 29, y0: y, y1: y + 58 }; }
+function flRunBlockBox(b) { return { x0: b.x - 17, x1: b.x + 17, y0: b.y - 34, y1: b.y }; }
+function flRunItemBox(x, y) { return { x0: x - 20, x1: x + 20, y0: y + 14, y1: y + 54 }; }
+function flRunBoxHit(a, b, m) { return a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.y0 < b.y1 + m && a.y1 > b.y0 - m; }
+// Baleiere: cutia anterioara + un esantion la mijlocul pasului + cutia
+// curenta, contra tintei — la orice viteza, daca personajul a ATINS tinta
+// intre cele doua pozitii, testul o vede, fara atingeri-fantoma pe diagonala.
+// Inlocuieste testul discret (tunelare posibila la pasi mari).
+function flRunSweepHit(prev, cur, target, m) {
+  // prev + esantionul de la mijlocul pasului + cur: uniunea simpla ar umple
+  // coltul la miscarea diagonala si ar inregistra atingeri-fantoma (corpul
+  // nu ocupa niciodata coltul); esantionul intermediar pastreaza etanseitatea
+  // la tunelare (orice pas real e <= ~14 u/cadru) fara fantome.
+  const mid = { x0: (prev.x0 + cur.x0) / 2, y0: (prev.y0 + cur.y0) / 2, x1: (prev.x1 + cur.x1) / 2, y1: (prev.y1 + cur.y1) / 2 };
+  return flRunBoxHit(prev, target, m || 0) || flRunBoxHit(mid, target, m || 0) || flRunBoxHit(cur, target, m || 0);
+}
 // Un pas de fizica (pur, testabil): st = {x,y,vx,vy,onGround,dir,t,boostUntil,
 // slowUntil, coyote, jbufT, jcut, plat, landT, fallV}; inp = {left,right,walk,
 // jumpHeld}. Apasarea de saritura se scrie de apelant in st.jbufT (timpul
@@ -22272,24 +22306,142 @@ function flRunStep(st, inp, dt, level) {
   const landed = onGround && !st.onGround;
   return { x, y, vx, vy: onGround ? 0 : vy, onGround, bounced, sprung, jumped, dir: vx < 0 ? -1 : vx > 0 ? 1 : st.dir || 1, t, boostUntil: st.boostUntil || 0, slowUntil: st.slowUntil || 0, coyote: onGround ? FL_RUN_COYOTE : coyote, jbufT, jcut, plat: onGround ? plat : null, landT: landed ? t : st.landT || 0, fallV: landed ? Math.abs(st.vy) : st.fallV || 0, finished: x >= FL_RUN_LEN };
 }
-// Banca F1: itemii Like/Likes (v873), fara tipul "read" (citirea cu voce tare nu e format de joc).
-function flRunBank() {
-  const out = [];
-  ["meaning", "form", "build", "hear"].forEach((mode) => { buildLikeSlides(mode).forEach((s) => { if (s.kind !== "read") out.push(s); }); });
-  return out;
+// ---------- v881: banca de intrebari NATIVA jocului ----------
+// Scrisa pentru o cursa, nu imprumutata din lectie: tulpina se citeste
+// dintr-o privire (<= 6 cuvinte), optiunile sunt scurte (<= 3 cuvinte;
+// exceptie: itemii "hear", unde optiunea e chiar propozitia auzita, <= 5),
+// un singur raspuns corect, ton jucaus. Continutul e acelasi cu cel al
+// clasei: trasatura de gramatica like/likes si vocabularul EW2 U3
+// (sporturi si hobby-uri + obiecte de lucru manual — listele aplicatiei).
+// Fiecare item e etichetat: skill (grammar/vocab), feat (trasatura sau
+// setul de vocabular), band (banda de nivel 1 = Pre-A1..A1.2, 2 = A1.3..A2.2,
+// 3 = A2.3+), kind (form = completeaza, pic = scena cu emoji — singurul tip
+// pentru abc, hear = asculta si alege, doar standard; word = cuvant lipsa).
+// Rand: [id, skill, feat, band, kind, text, optiuni (corecta prima), feedback
+// scurt pentru raspuns gresit, say (doar hear)].
+const FL_RUN_QBANK = [
+  // --- gramatica: like / likes, banda 1 (forma de baza, subiecti simpli) ---
+  ["g1f1", "grammar", "like_likes", 1, "form", "She ___ apples. 🍎", ["likes", "like", "liking", "is like"], "She → likes! 🎯"],
+  ["g1f2", "grammar", "like_likes", 1, "form", "They ___ football. ⚽", ["like", "likes", "liking", "is like"], "They → like! 🎯"],
+  ["g1f3", "grammar", "like_likes", 1, "form", "He ___ music. 🎵", ["likes", "like", "liking", "is like"], "He → likes! 🎯"],
+  ["g1f4", "grammar", "like_likes", 1, "form", "We ___ cats. 🐱", ["like", "likes", "liking", "is like"], "We → like! 🎯"],
+  ["g1f5", "grammar", "like_likes", 1, "form", "It ___ milk. 🥛", ["likes", "like", "liking", "is like"], "It → likes! 🎯"],
+  ["g1f6", "grammar", "like_likes", 1, "form", "I ___ English. 📚", ["like", "likes", "liking", "is like"], "I → like! 🎯"],
+  // --- gramatica banda 1, scene (pic): propozitia adevarata, din imagine ---
+  ["g1p1", "grammar", "like_likes", 1, "pic", "🐶 The dog plays!", ["It likes balls.", "It likes fish.", "They like balls."], "It → likes! 🐶"],
+  ["g1p2", "grammar", "like_likes", 1, "pic", "👧 Ana has a cat!", ["Ana likes cats.", "Ana likes dogs.", "We like cats."], "Ana → likes! 🐱"],
+  ["g1p3", "grammar", "like_likes", 1, "pic", "👦 Tom plays football!", ["He likes football.", "He likes tennis.", "She likes football."], "He → likes! ⚽"],
+  ["g1p4", "grammar", "like_likes", 1, "pic", "👩 Miss Pop reads!", ["She likes stories.", "She likes songs.", "He likes stories."], "She → likes! 📖"],
+  ["g1p5", "grammar", "like_likes", 1, "pic", "🧒 I ride my bike!", ["I like bikes.", "I like cars.", "You like bikes."], "I → like! 🚲"],
+  ["g1p6", "grammar", "like_likes", 1, "pic", "🐴 The horse eats apples!", ["It likes apples.", "It likes milk.", "They like apples."], "It → likes! 🍎"],
+  // --- gramatica banda 2: subiecti compusi, like + -ing, intrebari scurte ---
+  ["g2f1", "grammar", "like_likes", 2, "form", "Anna and Tom ___ chess. ♟️", ["like", "likes", "liking", "is like"], "Two people → like! 🎯"],
+  ["g2f2", "grammar", "like_likes", 2, "form", "My friend ___ dancing. 💃", ["likes", "like", "liking", "is like"], "My friend → likes! 🎯"],
+  ["g2f3", "grammar", "like_likes", 2, "form", "The cat ___ fish. 🐟", ["likes", "like", "liking", "is like"], "The cat → likes! 🎯"],
+  ["g2f4", "grammar", "like_likes", 2, "form", "Maria and I ___ swimming. 🏊", ["like", "likes", "liking", "is like"], "Maria and I → like! 🎯"],
+  ["g2f5", "grammar", "like_likes", 2, "form", "Your dad ___ cars. 🚗", ["likes", "like", "liking", "is like"], "Your dad → likes! 🎯"],
+  ["g2i1", "grammar", "like_likes", 2, "form", "I like ___. (swim) 🏊", ["swimming", "swim", "swims"], "like + -ing! 🏊"],
+  ["g2i2", "grammar", "like_likes", 2, "form", "She likes ___. (sing) 🎤", ["singing", "sing", "sings"], "like + -ing! 🎤"],
+  ["g2i3", "grammar", "like_likes", 2, "form", "He likes ___. (paint) 🎨", ["painting", "paint", "paints"], "like + -ing! 🎨"],
+  ["g2q1", "grammar", "like_likes", 2, "form", "🎾 Do you like tennis?", ["Yes, I do.", "No, I don't.", "Yes, I am."], "Do you…? → Yes, I do."],
+  ["g2q2", "grammar", "like_likes", 2, "form", "⚽ Does he like football?", ["Yes, he does.", "No, he doesn't.", "Yes, he do."], "Does he…? → Yes, he does."],
+  ["g2p1", "grammar", "like_likes", 2, "pic", "👨 Dad plays the guitar! 🎸", ["He likes music.", "He likes sport.", "They like music."], "He → likes! 🎸"],
+  ["g2h1", "grammar", "like_likes", 2, "hear", "🔊 Listen! Choose!", ["She likes swimming.", "She like swimming.", "They like swimming."], "She → likes! 👂", "She likes swimming."],
+  // --- gramatica banda 3: negative, intrebari, -ing avansat ---
+  ["g3f1", "grammar", "like_likes", 3, "form", "She ___ like tennis. ❌", ["doesn't", "don't", "isn't"], "She → doesn't. ❌"],
+  ["g3f2", "grammar", "like_likes", 3, "form", "They ___ like art. ❌", ["don't", "doesn't", "aren't"], "They → don't. ❌"],
+  ["g3f3", "grammar", "like_likes", 3, "form", "___ she like chess? ♟️", ["Does", "Do", "Is"], "She → Does…? ❓"],
+  ["g3f4", "grammar", "like_likes", 3, "form", "___ they like music? 🎵", ["Do", "Does", "Are"], "They → Do…? ❓"],
+  ["g3f5", "grammar", "like_likes", 3, "form", "Mum and Dad ___ cooking. 🍳", ["like", "likes", "liking"], "Two people → like! 🎯"],
+  ["g3f6", "grammar", "like_likes", 3, "form", "The teacher ___ stories. 📖", ["likes", "like", "liking"], "The teacher → likes! 🎯"],
+  ["g3f7", "grammar", "like_likes", 3, "form", "I ___ like football. ❌", ["don't", "doesn't", "not"], "I → don't. ❌"],
+  ["g3f8", "grammar", "like_likes", 3, "form", "It ___ like milk today. ❌", ["doesn't", "don't", "isn't"], "It → doesn't. ❌"],
+  ["g3i1", "grammar", "like_likes", 3, "form", "He likes ___ photos. 📸", ["taking", "take", "takes"], "like + -ing! 📸"],
+  ["g3i2", "grammar", "like_likes", 3, "form", "We like ___ games. 🎮", ["playing", "play", "plays"], "like + -ing! 🎮"],
+  ["g3h1", "grammar", "like_likes", 3, "hear", "🔊 Listen! Choose!", ["He doesn't like tennis.", "He don't like tennis.", "He doesn't likes tennis."], "He → doesn't! 👂", "He doesn't like tennis."],
+  ["g3h2", "grammar", "like_likes", 3, "hear", "🔊 Listen! Choose!", ["Do they like dancing?", "Does they like dancing?", "They do like dancing?"], "They → Do…? 👂", "Do they like dancing?"],
+  // --- vocabular EW2 U3: sporturi si hobby-uri, banda 1 (pic) ---
+  ["s1p1", "vocab", "ew2u3_sport", 1, "pic", "⚽ Kick the ball!", ["football", "tennis", "basketball"], "⚽ = football!"],
+  ["s1p2", "vocab", "ew2u3_sport", 1, "pic", "🏀 Throw it high!", ["basketball", "football", "tennis"], "🏀 = basketball!"],
+  ["s1p3", "vocab", "ew2u3_sport", 1, "pic", "🎾 Hit the ball!", ["tennis", "football", "swimming"], "🎾 = tennis!"],
+  ["s1p4", "vocab", "ew2u3_sport", 1, "pic", "🏊 In the water!", ["swimming", "singing", "tennis"], "🏊 = swimming!"],
+  ["s1p5", "vocab", "ew2u3_sport", 1, "pic", "🎤 Sing a song!", ["singing", "swimming", "dancing"], "🎤 = singing!"],
+  ["s1p6", "vocab", "ew2u3_sport", 1, "pic", "💃 Move! Dance!", ["dancing", "singing", "painting"], "💃 = dancing!"],
+  // --- vocabular sport, banda 2 (word) ---
+  ["s2w1", "vocab", "ew2u3_sport", 2, "word", "🏊 I like ___.", ["swimming", "singing", "football"], "🏊 = swimming!"],
+  ["s2w2", "vocab", "ew2u3_sport", 2, "word", "🎾 They like ___.", ["tennis", "basketball", "swimming"], "🎾 = tennis!"],
+  ["s2w3", "vocab", "ew2u3_sport", 2, "word", "⚽ He likes ___.", ["football", "tennis", "dancing"], "⚽ = football!"],
+  ["s2w4", "vocab", "ew2u3_sport", 2, "word", "🎤 She likes ___.", ["singing", "swimming", "painting"], "🎤 = singing!"],
+  ["s2w5", "vocab", "ew2u3_sport", 2, "word", "🏀 Two girls play ___.", ["basketball", "football", "tennis"], "🏀 = basketball!"],
+  ["s2w6", "vocab", "ew2u3_sport", 2, "word", "💃 We like ___.", ["dancing", "singing", "swimming"], "💃 = dancing!"],
+  // --- vocabular sport, banda 3 (word) ---
+  ["s3w1", "vocab", "ew2u3_sport", 3, "word", "⚽ They play ___ on Saturday.", ["football", "tennis", "basketball"], "⚽ = football!"],
+  ["s3w2", "vocab", "ew2u3_sport", 3, "word", "🏊 She goes ___ every morning.", ["swimming", "singing", "dancing"], "🏊 = swimming!"],
+  ["s3w3", "vocab", "ew2u3_sport", 3, "word", "🎾 He plays ___ with Dad.", ["tennis", "football", "basketball"], "🎾 = tennis!"],
+  ["s3w4", "vocab", "ew2u3_sport", 3, "word", "🏀 She plays ___ at school.", ["basketball", "tennis", "football"], "🏀 = basketball!"],
+  ["s3w5", "vocab", "ew2u3_sport", 3, "word", "🎤 He sings! He likes ___.", ["singing", "dancing", "swimming"], "🎤 = singing!"],
+  ["s3w6", "vocab", "ew2u3_sport", 3, "word", "💃 They love ___ at parties.", ["dancing", "singing", "painting"], "💃 = dancing!"],
+  // --- vocabular EW2 U3: obiecte de lucru manual, banda 1 (pic) ---
+  ["a1p1", "vocab", "ew2u3_art", 1, "pic", "✂️ Cut the paper!", ["scissors", "paints", "glue"], "✂️ = scissors!"],
+  ["a1p2", "vocab", "ew2u3_art", 1, "pic", "🎨 Colours! Colours!", ["paints", "scissors", "glue"], "🎨 = paints!"],
+  ["a1p3", "vocab", "ew2u3_art", 1, "pic", "🧴 Stick it on!", ["glue", "paints", "scissors"], "🧴 = glue!"],
+  ["a1p4", "vocab", "ew2u3_art", 1, "pic", "🖌️ Paint a picture!", ["paint", "cut", "buy"], "🖌️ = paint!"],
+  ["a1p5", "vocab", "ew2u3_art", 1, "pic", "👕 Clothes for you!", ["clothes", "glue", "paints"], "👕 = clothes!"],
+  ["a1p6", "vocab", "ew2u3_art", 1, "pic", "🛒 Buy a game!", ["buy", "cut", "stick"], "🛒 = buy!"],
+  // --- vocabular lucru manual, banda 2 (word) ---
+  ["a2w1", "vocab", "ew2u3_art", 2, "word", "✂️ These are ___.", ["scissors", "paints", "clothes"], "✂️ = scissors!"],
+  ["a2w2", "vocab", "ew2u3_art", 2, "word", "🎨 These are my ___.", ["paints", "scissors", "glue"], "🎨 = paints!"],
+  ["a2w3", "vocab", "ew2u3_art", 2, "word", "🧴 I need ___.", ["glue", "paints", "cut"], "🧴 = glue!"],
+  ["a2w4", "vocab", "ew2u3_art", 2, "word", "✂️ I ___ the paper.", ["cut", "stick", "buy"], "✂️ = cut!"],
+  ["a2w5", "vocab", "ew2u3_art", 2, "word", "🧴 I ___ the photo.", ["stick", "cut", "paint"], "🧴 = stick!"],
+  ["a2w6", "vocab", "ew2u3_art", 2, "word", "🎨 She can ___ well.", ["paint", "cut", "glue"], "🎨 = paint!"],
+  // --- vocabular lucru manual, banda 3 (word) ---
+  ["a3w1", "vocab", "ew2u3_art", 3, "word", "🖌️ You ___ the picture blue.", ["paint", "paints", "painting"], "You → paint! 🖌️"],
+  ["a3w2", "vocab", "ew2u3_art", 3, "word", "🛒 We ___ glue today.", ["buy", "buys", "buying"], "We → buy! 🛒"],
+  ["a3w3", "vocab", "ew2u3_art", 3, "word", "👕 New ___ for winter!", ["clothes", "paints", "scissors"], "👕 = clothes!"],
+  ["a3w4", "vocab", "ew2u3_art", 3, "word", "✂️ He ___ paper every day.", ["cuts", "cut", "cutting"], "He → cuts! ✂️"],
+  ["a3w5", "vocab", "ew2u3_art", 3, "word", "🎨 She ___ pictures on Sunday.", ["paints", "paint", "painting"], "She → paints! 🎨"],
+  ["a3w6", "vocab", "ew2u3_art", 3, "word", "🧴 It ___ to the paper.", ["sticks", "stick", "sticking"], "It → sticks! 🧴"],
+].map((r) => ({ id: r[0], skill: r[1], feat: r[2], band: r[3], kind: r[4], text: r[5], options: r[6], correctIndex: 0, word: r[7] || "", say: r[8] || "" }));
+function flRunBank() { return FL_RUN_QBANK; }
+// Banda de nivel a elevului, din datele pe care jocul le are deja: modul de
+// sprijin (flSupportMode) si treapta Aura aprobata (student.auraLevel.step).
+// abc -> banda 1 intotdeauna; fara treapta aprobata -> banda 2 (nivelul
+// cartii clasei, EW2). Benzile: 1 = Pre-A1..A1.2, 2 = A1.3..A2.2, 3 = A2.3+.
+const FL_RUN_STEPS = ["Pre-A1", "A1.1", "A1.2", "A1.3", "A2.1", "A2.2", "A2.3", "B1.1", "B1.2", "B1.3", "B2.1", "B2.2", "B2.3", "C1.1", "C1.2", "C1.3", "C2.1", "C2.2"];
+function flRunBandOf(student) {
+  if (typeof flSupportMode === "function" && flSupportMode(student) === "abc") return 1;
+  const step = student && student.auraLevel && student.auraLevel.step;
+  const i = step ? FL_RUN_STEPS.indexOf(step) : -1;
+  if (i < 0) return 2;
+  return i <= 2 ? 1 : i <= 5 ? 2 : 3;
 }
-// Servirea diferentiata: abc = doar "meaning" (scene cu imagine/emoji), 2 optiuni, fara presiune;
-// simpleNav = fara "hear", 3 optiuni; standard = tot, 4 optiuni. Corecta e mereu prezenta, exact o data.
-function flRunItemFor(bank, sup, idx) {
-  const pool = bank.filter((s) => sup === "abc" ? s.kind === "meaning" : sup === "simpleNav" ? s.kind !== "hear" : true);
-  return pool[((idx % pool.length) + pool.length) % pool.length];
+// Alegerea itemului pentru UN elev: doar banda lui sau una sub (jocul ramane
+// castigabil), aptitudinea opusa celei anterioare cand exista alternativa
+// (rotire — niciodata doua blocuri cu aceeasi aptitudine la rand daca se
+// poate), fara repetare in aceeasi runda (used = id-urile deja servite lui).
+// O runda are cel mult 9 blocuri; bazinele per profil au 18–60 de itemi, deci
+// epuizarea nu se atinge intr-o runda normala; daca totusi se intampla, se
+// reia din bazinul eligibil (mai bine o repetare decat un bloc mut).
+function flRunPick(bank, sup, band, used, lastSkill, seed) {
+  const kindOk = (it) => sup === "abc" ? it.kind === "pic" : sup === "simpleNav" ? it.kind !== "hear" : true;
+  const bandOk = (it) => it.band === band || it.band === band - 1;
+  let pool = bank.filter((it) => kindOk(it) && bandOk(it) && !(used && used.has(it.id)));
+  if (!pool.length) pool = bank.filter((it) => kindOk(it) && bandOk(it));
+  if (!pool.length) pool = bank.filter(kindOk);
+  if (!pool.length) return null;
+  const pref = pool.filter((it) => it.skill !== lastSkill);
+  const list = pref.length ? pref : pool;
+  const r = flRunRand((seed >>> 0) || 7);
+  return list[Math.floor(r() * list.length) % list.length];
 }
 function flRunServe(item, sup, seed) {
   const all = item.options.map((t, i) => ({ t, ok: i === item.correctIndex }));
   const correct = all.find((o) => o.ok); const wrong = all.filter((o) => !o.ok);
   const n = sup === "abc" ? 2 : sup === "simpleNav" ? 3 : 4;
-  const chosen = [correct, ...wrong.slice(0, n - 1)];
   const r = flRunRand(seed || 7);
+  for (let k = wrong.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); const tmp = wrong[k]; wrong[k] = wrong[j]; wrong[j] = tmp; }
+  const chosen = [correct, ...wrong.slice(0, n - 1)];
   for (let k = chosen.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); const tmp = chosen[k]; chosen[k] = chosen[j]; chosen[j] = tmp; }
   return { text: item.text, say: item.say || "", word: item.word || "", kind: item.kind, options: chosen };
 }
@@ -22883,7 +23035,7 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
     if (mode === "solo" && !soloSid) return;
     await clearOld();
     const seed = 1 + Math.floor(Math.random() * 9e4), ca = Date.now();
-    await db.collection(QUEST_COL).doc(key).set({ kind: "session", game: "aurarun", cls: classId, host: teacherName, status: "lobby", seed, levelVer: 2, unit: { book: "EW2", u: 3 }, feats: ["like_likes"], mins, goal: 0, createdAt: ca, startAt: 0, endsAt: 0, qbankVer: "like1", awardsOn: false, awardedPts: false, treasureDone: false, mode, invited: mode === "solo" ? [soloSid] : null });
+    await db.collection(QUEST_COL).doc(key).set({ kind: "session", game: "aurarun", cls: classId, host: teacherName, status: "lobby", seed, levelVer: 2, unit: { book: "EW2", u: 3 }, feats: ["like_likes"], mins, goal: 0, createdAt: ca, startAt: 0, endsAt: 0, qbankVer: "run1", awardsOn: false, awardedPts: false, treasureDone: false, mode, invited: mode === "solo" ? [soloSid] : null });
   };
   const startRun = () => { const now = Date.now(); const joined = playersRef.current.length || 1; db.collection(QUEST_COL).doc(key).update({ status: "countdown", startAt: now + 3000, endsAt: now + 3000 + mins * 60000, goal: 3 * joined }).catch(() => {}); };
   const pauseRun = () => { db.collection(QUEST_COL).doc(key).update({ status: "paused", pausedAt: Date.now() }).catch(() => {}); };
@@ -22921,7 +23073,7 @@ function FlAuraRunHost({ classId, className, students, teacherName, onClose }) {
             h("option", { value: "" }, "— alege elevul —"),
             classStudents.map((s) => h("option", { key: s.id, value: s.id }, s.name)))),
         h("div", { style: { marginTop: 12 } }, "Durata rundei: ", [5, 6, 8].map((m) => h("button", { key: m, onClick: () => setMins(m), style: { margin: "0 4px", background: mins === m ? "#F5C542" : "#2E2850", color: mins === m ? "#17122A" : "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontWeight: 800, cursor: "pointer" } }, m + " min"))),
-        h("div", { style: { marginTop: 10 } }, "Jocul se deschide SINGUR pe dispozitivele elevilor din clasă — fără buton de intrare. Până la Play, elevii se încălzesc în zona de start. Banca de întrebări: Like / Likes (EW2). Fără puncte, fără premii reale — prada e doar afișată.")),
+        h("div", { style: { marginTop: 10 } }, "Jocul se deschide SINGUR pe dispozitivele elevilor din clasă — fără buton de intrare. Până la Play, elevii se încălzesc în zona de start. Banca de întrebări: întrebări scurte de joc (Like/Likes + vocabular EW2 U3), alese pe nivelul fiecărui elev. Fără puncte, fără premii reale — obiectele din cursă sunt doar atinse, nu câștigate.")),
       game && h("div", { style: { marginTop: 12 } },
         h("canvas", { ref: canvasRef, width: 960, height: 540, style: { width: "100%", borderRadius: 14, border: "1px solid #3B2E63", background: "#17122A" } }),
         h("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10, fontSize: 14 } },
@@ -22974,6 +23126,7 @@ function FlAuraRunPlay({ student, onClose }) {
   const key = flRunKey(student.classId);
   const pid = key + "_p_" + student.id;
   const sup = typeof flSupportMode === "function" ? flSupportMode(student) || "" : "";
+  const bandRef = React.useRef(null); if (bandRef.current === null) bandRef.current = flRunBandOf(student);
   const [game, setGame] = React.useState(null);
   const [players, setPlayers] = React.useState([]);
   const [q, setQ] = React.useState(null); // {served, item, blockIdx, picked, ok, gain}
@@ -22993,7 +23146,7 @@ function FlAuraRunPlay({ student, onClose }) {
   const poolRef = React.useRef(null); if (!poolRef.current) poolRef.current = flRunLootPool();
   const levelRef = React.useRef(null);
   const snapsRef = React.useRef({});
-  const stateRef = React.useRef({ stars: 0, correct: 0, answered: 0, combo: 0, loot: [], lootIdx: new Set(), starIdx: new Set(), blocksHit: new Set(), cp: 0, finishedAt: null });
+  const stateRef = React.useRef({ stars: 0, correct: 0, answered: 0, combo: 0, loot: [], lootIdx: new Set(), starIdx: new Set(), blocksHit: new Set(), cp: 0, finishedAt: null, qUsed: new Set(), qLastSkill: "", qPending: [] });
   const lastSentRef = React.useRef({ x: -1, y: -1, at: 0 });
   const joinRef = React.useRef(0);
   const prevStatusRef = React.useRef(null);
@@ -23037,10 +23190,14 @@ function FlAuraRunPlay({ student, onClose }) {
         S.stars = p.stars || 0; S.correct = p.correct || 0; S.answered = p.answered || 0; S.combo = p.combo || 0; S.cp = p.cp || 0;
         S.loot = (p.loot || []).slice(); S.finishedAt = p.finishedAt || null;
         S.starIdx = new Set(p.stok || []);
-        const lv = levelRef.current; if (lv) lv.loot.forEach((it, i) => { if (S.loot.includes(it.item) && Math.abs(it.x - (p.x || 0)) < 500) S.lootIdx.add(i); });
+        S.blocksHit = new Set(p.bhit || []);
+        S.qUsed = new Set(p.qids || []);
+        S.qPending = (p.qpend || []).filter((bi) => S.blocksHit.has(bi));
+        if (Array.isArray(p.lidx)) S.lootIdx = new Set(p.lidx);
+        else { const lv = levelRef.current; if (lv) lv.loot.forEach((it, i) => { if (S.loot.includes(it.item) && Math.abs(it.x - (p.x || 0)) < 500) S.lootIdx.add(i); }); } // documente scrise de v875–v880 (fara lidx): euristica veche, o singura data
       } else {
-        S.stars = 0; S.correct = 0; S.answered = 0; S.combo = 0; S.cp = 0; S.loot = []; S.lootIdx = new Set(); S.starIdx = new Set(); S.blocksHit = new Set(); S.finishedAt = null;
-        const ident = { kind: "player", qkey: key, sid: student.id, name: flFirstName(student.name), wc: student.wcAvatar || null, gs: ca, x: 0, y: 0, vx: 0, dir: 1, anim: "idle", stars: 0, correct: 0, answered: 0, combo: 0, dist: 0, loot: [], stok: [], cp: 0, finishedAt: null, at: Date.now() };
+        S.stars = 0; S.correct = 0; S.answered = 0; S.combo = 0; S.cp = 0; S.loot = []; S.lootIdx = new Set(); S.starIdx = new Set(); S.blocksHit = new Set(); S.finishedAt = null; S.qUsed = new Set(); S.qLastSkill = ""; S.qPending = [];
+        const ident = { kind: "player", qkey: key, sid: student.id, name: flFirstName(student.name), wc: student.wcAvatar || null, gs: ca, x: 0, y: 0, vx: 0, dir: 1, anim: "idle", stars: 0, correct: 0, answered: 0, combo: 0, dist: 0, loot: [], stok: [], cp: 0, finishedAt: null, bhit: [], lidx: [], qpend: [], qids: [], at: Date.now() };
         if (sup === "abc" || sup === "simpleNav") ident.sup = sup;
         db.collection(QUEST_COL).doc(pid).set(ident, { merge: true }).catch(() => {});
       }
@@ -23054,9 +23211,9 @@ function FlAuraRunPlay({ student, onClose }) {
     if (s === "countdown" && prevStatusRef.current && prevStatusRef.current !== "countdown") {
       const S = stateRef.current, p = physRef.current;
       p.x = 40; p.y = 0; p.vx = 0; p.vy = 0; p.boostUntil = 0; p.slowUntil = 0;
-      S.stars = 0; S.correct = 0; S.answered = 0; S.combo = 0; S.cp = 0; S.loot = []; S.lootIdx = new Set(); S.starIdx = new Set(); S.blocksHit = new Set(); S.finishedAt = null;
+      S.stars = 0; S.correct = 0; S.answered = 0; S.combo = 0; S.cp = 0; S.loot = []; S.lootIdx = new Set(); S.starIdx = new Set(); S.blocksHit = new Set(); S.finishedAt = null; S.qUsed = new Set(); S.qLastSkill = ""; S.qPending = [];
       setQ(null);
-      writeMine({ x: 40, y: 0, vx: 0, stars: 0, correct: 0, answered: 0, combo: 0, dist: 40, loot: [], stok: [], cp: 0, finishedAt: null });
+      writeMine({ x: 40, y: 0, vx: 0, stars: 0, correct: 0, answered: 0, combo: 0, dist: 40, loot: [], stok: [], cp: 0, finishedAt: null, bhit: [], lidx: [], qpend: [], qids: [] });
     }
     prevStatusRef.current = s;
   }, [game && game.status]);
@@ -23087,11 +23244,26 @@ function FlAuraRunPlay({ student, onClose }) {
     }, Math.min(period, 100));
     return () => clearInterval(iv);
   }, [period]);
+  // Deschiderea intrebarii pentru blocul bi: itemul vine din banca de joc,
+  // ales de flRunPick pe banda elevului (fara repetare, cu rotire de
+  // aptitudine) si servit diferentiat de flRunServe (abc 2 optiuni / citire
+  // cu voce tare, simpleNav 3 fara hear, standard 4). Zero lacune scrise.
+  const openBlock = (bi) => {
+    const S = stateRef.current, g = gameRef.current;
+    if (!g || S.finishedAt) return;
+    const item = flRunPick(bankRef.current, sup, bandRef.current, S.qUsed, S.qLastSkill, (g.seed || 1) * 1009 + S.answered * 131 + bi * 17);
+    if (!item) return;
+    S.qUsed.add(item.id); S.qLastSkill = item.skill;
+    const served = flRunServe(item, sup, (g.seed || 1) * 31 + S.answered * 7 + bi);
+    setQ({ served, item, blockIdx: bi, picked: null, ok: null, gain: 0 });
+    if (sup === "abc" || item.kind === "hear") flRunSpeak(item.kind === "hear" && item.say ? item.say : served.text);
+    writeMine({ qids: [...S.qUsed] });
+  };
   // Un pas de joc (apelat din bucla, la 1/60, cu scala de timp a intrebarii).
   const stepOnce = (dtS, status) => {
     const p = physRef.current, S = stateRef.current, lv = levelRef.current, g = gameRef.current;
     if (!lv || !g) return;
-    const prevX = p.x;
+    const prevX = p.x, prevY = p.y;
     const inp = qRef.current ? { walk: true } : status === "countdown" ? {} : { left: inpRef.current.left, right: inpRef.current.right, jumpHeld: inpRef.current.jumpHeld };
     const np = flRunStep(p, inp, dtS, lv);
     Object.assign(p, np);
@@ -23099,31 +23271,40 @@ function FlAuraRunPlay({ student, onClose }) {
     if (np.sprung || np.bounced) flRunBlip("spring");
     if (status === "lobby") { if (p.x > FL_RUN_ZONE) p.x = FL_RUN_ZONE; return; }
     if (status !== "run") return;
-    // Blocuri ❓: traversarea unui bloc neincercat deschide intrebarea (slow motion, nu oprire).
-    if (!qRef.current && !S.finishedAt) lv.blocks.forEach((b, bi) => {
-      if (!S.blocksHit.has(bi) && prevX < b.x && p.x >= b.x) {
+    // Blocuri ❓ (v881): ATINGERE VIZIBILA, baleiata — cutia personajului
+    // intre pozitia anterioara si cea curenta contra cutia blocului, cu
+    // marja de iertare de 6 u. Saritura de jos in sus in casuta o deschide;
+    // alergarea pe sub ea sau pe deasupra ei, nu. Traversarea in timp ce o
+    // intrebare e deschisa NU se mai pierde: blocul e consumat o singura
+    // data (blocksHit) si asteapta in coada (qPending), deschis cand se
+    // inchide intrebarea curenta. Slow motion la intrebare, ca pana acum.
+    if (!S.finishedAt) {
+      const pb = flRunCharBox(prevX, prevY), cb = flRunCharBox(p.x, p.y);
+      let qOpen = !!qRef.current;
+      if (!qOpen && S.qPending.length) { const nbi = S.qPending.shift(); writeMine({ qpend: S.qPending.slice() }); openBlock(nbi); qOpen = true; }
+      lv.blocks.forEach((b, bi) => {
+        if (S.blocksHit.has(bi)) return;
+        if (!flRunSweepHit(pb, cb, flRunBlockBox(b), 6)) return;
         S.blocksHit.add(bi);
-        const item = flRunItemFor(bankRef.current, sup, S.answered + bi);
-        const served = flRunServe(item, sup, (g.seed || 1) * 31 + S.answered * 7 + bi);
-        setQ({ served, item, blockIdx: bi, picked: null, ok: null, gain: 0 });
-        if (sup === "abc" || item.kind === "hear") flRunSpeak(item.kind === "hear" && item.say ? item.say : served.text);
-      }
-    });
-    // Stele din lume (colectare per-elev).
-    if (!S.finishedAt) (lv.starTokens || []).forEach((tk, i) => {
-      if (!S.starIdx.has(i) && Math.abs(p.x - tk.x) < 42 && Math.abs(p.y - tk.y) < 120) {
-        S.starIdx.add(i); S.stars += 1; flRunBlip("star");
-        flRunSpawnP(partsRef.current, "star", p.x, p.y + 40, 10);
-        writeMine({ stars: S.stars, stok: [...S.starIdx] });
-      }
-    });
-    // Prada: colectare per-elev (instantele sunt ale fiecaruia).
-    if (!S.finishedAt) lv.loot.forEach((it, i) => {
-      if (!S.lootIdx.has(i) && Math.abs(p.x - it.x) < 42 && Math.abs(p.y - it.y) < 130) {
-        S.lootIdx.add(i); S.loot = [...S.loot, it.item];
-        writeMine({ loot: S.loot });
-      }
-    });
+        if (qOpen) { S.qPending.push(bi); writeMine({ bhit: [...S.blocksHit], qpend: S.qPending.slice() }); }
+        else { writeMine({ bhit: [...S.blocksHit] }); openBlock(bi); qOpen = true; }
+      });
+      // Stele din lume (colectare per-elev, aceeasi baleiere, marja 4 u).
+      (lv.starTokens || []).forEach((tk, i) => {
+        if (!S.starIdx.has(i) && flRunSweepHit(pb, cb, flRunItemBox(tk.x, tk.y), 4)) {
+          S.starIdx.add(i); S.stars += 1; flRunBlip("star");
+          flRunSpawnP(partsRef.current, "star", p.x, p.y + 40, 10);
+          writeMine({ stars: S.stars, stok: [...S.starIdx] });
+        }
+      });
+      // Prada (baloane): colectare per-elev la atingere vizibila.
+      lv.loot.forEach((it, i) => {
+        if (!S.lootIdx.has(i) && flRunSweepHit(pb, cb, flRunItemBox(it.x, it.y), 4)) {
+          S.lootIdx.add(i); S.loot = [...S.loot, it.item];
+          writeMine({ loot: S.loot, lidx: [...S.lootIdx] });
+        }
+      });
+    }
     // Steaguri de control.
     const ncp = (lv.checkpoints || []).filter((cx) => p.x >= cx).length;
     if (ncp > S.cp) { S.cp = ncp; writeMine({ cp: S.cp }); }
@@ -23253,10 +23434,12 @@ function FlAuraRunPlay({ student, onClose }) {
         !ended && layout && layout.scene.w > 0 && ctlBtn(layout.btns.jump, "jump", "jump", "▲", "SARI", jumpHandlers)),
       ended && h("div", { style: { marginTop: 12, background: "#1D1836", borderRadius: 12, padding: 16 } },
         h("div", { style: { fontWeight: 900, fontSize: 16 } }, "🏁 Runda s-a încheiat", myPlace ? " — locul " + myPlace : ""),
-        h("div", { style: { fontSize: 13.5, color: "#B9B4D6", marginTop: 4 } }, "⭐ ", S.stars, " stele · ✓ ", S.correct, "/", S.answered, " răspunsuri. Prada ta (doar trofee de afișare):"),
+        h("div", { style: { fontSize: 13.5, color: "#B9B4D6", marginTop: 4 } }, "⭐ ", S.stars, " stele · ✓ ", S.correct, "/", S.answered, " răspunsuri."),
+        h("div", { style: { fontSize: 14, fontWeight: 800, marginTop: 10 } }, "🎒 Obiecte atinse în cursă"),
+        h("div", { style: { fontSize: 12.5, color: "#8A86A8", marginTop: 2 } }, "Le-ai atins în timpul cursei — NU intră în colecția ta și nu sunt premii. Reușita ta adevărată: stelele ⭐ și locul tău în clasament."),
         h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 } },
-          S.loot.length === 0 && h("div", { style: { color: "#8A86A8", fontSize: 13 } }, "N-ai adunat obiecte runda aceasta."),
-          S.loot.map((id, i) => { const d = STICKERS.find((s) => s.id === id); const img = flRunLootImg(id); return h("div", { key: i, style: { width: 86, textAlign: "center", background: "#151225", border: "1px solid #2E2850", borderRadius: 10, padding: 8 } }, img ? h("img", { src: img.src, style: { width: 44, height: 44, objectFit: "contain" } }) : h("div", { style: { fontSize: 24 } }, "🎁"), h("div", { style: { fontSize: 10.5, color: "#C7C8E0", marginTop: 4 } }, d ? d.label : id)); })))));
+          S.loot.length === 0 && h("div", { style: { color: "#8A86A8", fontSize: 13 } }, "N-ai atins obiecte runda aceasta."),
+          S.loot.map((id, i) => { const d = STICKERS.find((s) => s.id === id); const img = flRunLootImg(id); return h("div", { key: i, style: { width: 86, textAlign: "center", background: "#121022", border: "1px dashed #3A3466", borderRadius: 10, padding: 8, opacity: 0.55, filter: "grayscale(0.55)" } }, img ? h("img", { src: img.src, style: { width: 44, height: 44, objectFit: "contain" } }) : h("div", { style: { fontSize: 24 } }, "🎁"), h("div", { style: { fontSize: 10.5, color: "#8A86A8", marginTop: 4 } }, d ? d.label : id), h("div", { style: { fontSize: 9.5, color: "#6E6A92" } }, "atins în cursă")); })))));
 }
 
 function flRunHubGame(id) {
@@ -26646,7 +26829,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.858";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
+const APP_VERSION="v2.859";const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
 Primul avantaj real e flexibilitatea. Copilul învață de acasă, fără timp pierdut pe drum, la o oră care se potrivește programului familiei. Asta înseamnă mai puțină oboseală acumulată și mai multă energie disponibilă exact pentru partea care contează: concentrarea la lecție. Pentru familiile cu mai mulți copii, cu program de lucru variabil, sau care locuiesc departe de un centru educațional bun, acest avantaj cântărește enorm.
 

@@ -13621,12 +13621,12 @@ function FlZanaMoment({ onDone }) {
       h("div", { style: { fontSize: 15.5, color: "#E9D5FF", marginTop: 12, lineHeight: 1.5 } }, "Zâna dintre Ani a trecut pe la tine... ✨"),
       h("button", { "data-fl": "zana-m-next", onClick: onDone, style: { marginTop: 14, padding: "13px 22px", borderRadius: 14, border: "none", background: "#F5C542", color: "#1E1B4B", fontWeight: 900, fontSize: 16, cursor: "pointer" } }, "Mai departe ➜")));
 }
-function FlZana({ student, classes, isParentView, onZana, phaseOverride }) {
+function FlZana({ student, classes, isParentView, onZana, phaseOverride, sample }) {
   const h = React.createElement; const [, tick] = React.useState(0);
   React.useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, []);
   const ph = phaseOverride || flZanaPhase(); const z = student.zana && student.zana.y === FL_ZANA_YEAR ? student.zana : null;
   const sup = !isParentView && typeof flSupportMode === "function" ? flSupportMode(student) : "";
-  const [wish, setWish] = React.useState((z && z.wish) || ""); const [promise, setPromise] = React.useState((z && z.promise) || ""); const [edit, setEdit] = React.useState(false); const [open, setOpen] = React.useState(false); const [moment, setMoment] = React.useState(false); const [fld, setFld] = React.useState("wish"); const wishRef = React.useRef(null); const promiseRef = React.useRef(null);
+  const [wish, setWish] = React.useState((z && z.wish) || ""); const [promise, setPromise] = React.useState((z && z.promise) || ""); const [edit, setEdit] = React.useState(false); const [open, setOpen] = React.useState(false); const [moment, setMoment] = React.useState(false); const [fld, setFld] = React.useState("wish"); const [sentDemo, setSentDemo] = React.useState(null); const wishRef = React.useRef(null); const promiseRef = React.useRef(null);
   if (!ph) return null;
   const card = (...children) => h("div", { "data-fl": "zana-card", style: { background: "linear-gradient(135deg,#1E1B4B,#3B0764)", border: "1px solid rgba(245,197,66,0.45)", borderRadius: 18, padding: 16, marginBottom: 16, color: "#fff" } }, ...children);
   const head = (title, sub) => h("div", { style: { display: "flex", gap: 14, alignItems: "center" } }, h(FlZanaArt, { size: 64 }), h("div", { style: { flex: 1, minWidth: 0 } }, h("div", { className: "heading-font", style: { fontSize: 18, fontWeight: 900, color: "#F5C542" } }, title), sub ? h("div", { style: { fontSize: 13.5, lineHeight: 1.45, color: "#E9D5FF", marginTop: 3 } }, sub) : null));
@@ -13634,6 +13634,7 @@ function FlZana({ student, classes, isParentView, onZana, phaseOverride }) {
   if (ph === "night") return card(head("🧚 Zâna citește dorințele…", z ? "Ți-a primit dorința. Revino pe 1 ianuarie, dimineața: îți lasă un răspuns!" : "Revino pe 1 ianuarie, dimineața: trece pe la fiecare copil."));
   if (ph === "wish") {
     if (isParentView) return card(head("🧚 Zâna dintre Ani", z ? `Copilul i-a scris Zânei. Dorința: „${z.wish || "—"}”. Pe 1 ianuarie, dimineața, primește răspunsul.` : "Între 28 și 31 decembrie copilul îi poate scrie Zânei dorința lui pentru 2027. Pe 1 ianuarie, dimineața, primește răspunsul."));
+    if (sample && sentDemo) return card(head("🧚 Zâna ți-a primit dorința!", "Pe 1 ianuarie, dimineața, îți lasă un răspuns aici. Până pe 31 decembrie poți să o mai schimbi."), h("div", { key: "w", style: { marginTop: 10, fontSize: 13.5, color: "#FEF3C7", lineHeight: 1.5 } }, h("div", null, "✨ „", sentDemo.wish, "”"), sentDemo.promise ? h("div", null, "🤝 „", sentDemo.promise, "”") : null), h("div", { key: "n", "data-fl": "zana-sample-note", style: { marginTop: 10, fontSize: 13, color: "#FDE68A", lineHeight: 1.5, fontWeight: 700 } }, "Mostră — așa vede elevul confirmarea. Nimic nu se salvează din previzualizare."), h("button", { key: "b", onClick: () => { setSentDemo(null); setEdit(true); }, style: { marginTop: 10, padding: "8px 14px", borderRadius: 10, border: "1px solid rgba(245,197,66,0.5)", background: "transparent", color: "#F5C542", fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "✏️ Schimb dorința"));
     if (z && !edit) return card(head("🧚 Zâna ți-a primit dorința!", "Pe 1 ianuarie, dimineața, îți lasă un răspuns aici. Până pe 31 decembrie poți să o mai schimbi."), h("div", { key: "w", style: { marginTop: 10, fontSize: 13.5, color: "#FEF3C7", lineHeight: 1.5 } }, h("div", null, "✨ „", z.wish, "”"), z.promise ? h("div", null, "🤝 „", z.promise, "”") : null), h("button", { key: "b", onClick: () => setEdit(true), style: { marginTop: 10, padding: "8px 14px", borderRadius: 10, border: "1px solid rgba(245,197,66,0.5)", background: "transparent", color: "#F5C542", fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "✏️ Schimb dorința"));
     const inp = (v, set, ph2, starters, key) => h("div", { key, style: { marginTop: 10 } },
       h("input", { value: v, maxLength: 140, onChange: (e) => set(e.target.value), placeholder: ph2, "data-fl": "zana-" + key, style: { width: "100%", boxSizing: "border-box", padding: 12, borderRadius: 12, border: "1px solid #4C1D95", background: "#0F0C1C", color: "#fff", fontSize: 15 } }),
@@ -13658,7 +13659,7 @@ function FlZana({ student, classes, isParentView, onZana, phaseOverride }) {
       sup === "abc" ? inpAbc(wish, setWish, "My wish for 2027: I wish… / My dream is…", "wish") : inp(wish, setWish, "My wish for 2027: I wish… / My dream is…", ["I wish…", "My dream is to be a…", "I want to…"], "wish"),
       sup === "abc" ? inpAbc(promise, setPromise, "My promise: In 2027 I will…", "promise") : inp(promise, setPromise, "My promise: In 2027 I will…", ["In 2027 I will…", "I promise to…"], "promise"),
       zanaWordMap,
-      h("button", { key: "send", "data-fl": "zana-send", disabled: wish.trim().length < 3, onClick: () => { onZana && onZana("wish", { wish: wish.trim(), promise: promise.trim() }); setEdit(false); }, style: { marginTop: 12, width: "100%", padding: "12px 0", borderRadius: 14, border: "none", background: wish.trim().length < 3 ? "#3B3561" : "#F5C542", color: wish.trim().length < 3 ? "#8A86A8" : "#1E1B4B", fontWeight: 900, fontSize: 15, cursor: wish.trim().length < 3 ? "default" : "pointer" } }, "✨ Trimite-i Zânei"));
+      h("button", { key: "send", "data-fl": "zana-send", disabled: wish.trim().length < 3, onClick: () => { if (sample) { setSentDemo({ wish: wish.trim(), promise: promise.trim() }); return; } onZana && onZana("wish", { wish: wish.trim(), promise: promise.trim() }); setEdit(false); }, style: { marginTop: 12, width: "100%", padding: "12px 0", borderRadius: 14, border: "none", background: wish.trim().length < 3 ? "#3B3561" : "#F5C542", color: wish.trim().length < 3 ? "#8A86A8" : "#1E1B4B", fontWeight: 900, fontSize: 15, cursor: wish.trim().length < 3 ? "default" : "pointer" } }, "✨ Trimite-i Zânei"), wish.trim().length < 3 ? h("div", { key: "hint", "data-fl": "zana-send-hint", style: { marginTop: 8, fontSize: 13, color: "#C4B5FD", lineHeight: 1.45, textAlign: "center" } }, "Scrie dorința — sau atinge un început de frază de mai sus.") : null);
   }
   // answer
   const got = z && z.got;
@@ -23778,7 +23779,7 @@ function flEventMoment(e) {
   if (e.id === "nicolae") return "nicolae";
   if (e.id === "xmmorning") return "xmasmorning";
   if (e.id === "zana") return "zanaWish";
-  if (e.id === "revelion") return "zanaAnswer";
+  if (e.id === "revelion") return "revelion";
   return null;
 }
 function flEventUnlockAudio() {
@@ -23863,11 +23864,12 @@ function FlEventsPanel({ students, classes, onClose, onGo, activeClassId }) {
     pv === "birthday" ? h(FlBdaySplash, { name: "Demo", onClose: back }) : null,
     pv === "nicolae" ? h(FlNicMorning, { student: FL_DEMO_NIC, data: { boots: true, wish: FL_NIC_WISHES2[0][0] }, hwDone: 4, preview: true, onClose: back }) : null,
     pv === "xmasmorning" && xmSt ? h(FlXmMorning, { student: xmSt, classes: FL_DEMO_XM_CLASSES, allStudents: [FL_DEMO_XM_GIVER, xmSt], onXm: xmStub, onClose: back, preview: true }) : null,
+    pv === "revelion" ? h(FlWinFireworks, { preview: true, onClose: back }) : null,
     pv === "zanaWish" || pv === "zanaAnswer" ? h("div", { style: { position: "fixed", inset: 0, zIndex: 400, background: "rgba(8,6,20,0.92)", overflowY: "auto", padding: 16 } },
       h("div", { style: { maxWidth: 560, margin: "0 auto" } },
         h("div", { style: { display: "flex", justifyContent: "flex-end", marginBottom: 8 } },
           h("button", { onClick: back, style: { padding: "8px 14px", borderRadius: 999, border: "1px solid rgba(245,197,66,0.5)", background: "#221D3A", color: "#fff", cursor: "pointer", fontWeight: 800 } }, "✕")),
-        h(FlZana, { student: pv === "zanaWish" ? FL_DEMO_ZANA_FORM : FL_DEMO_ZANA, classes: [], isParentView: false, phaseOverride: pv === "zanaWish" ? "wish" : "answer", onZana: () => {} }))) : null);
+        h(FlZana, { student: pv === "zanaWish" ? FL_DEMO_ZANA_FORM : FL_DEMO_ZANA, classes: [], isParentView: false, phaseOverride: pv === "zanaWish" ? "wish" : "answer", onZana: () => {}, sample: true }))) : null);
 }
 
 function FlGameHub({ onClose }) {
@@ -28672,14 +28674,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.893";
+const APP_VERSION="v2.894";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.893) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.894) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.893",iq:"packs/iq.js?v=2.893"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.894",iq:"packs/iq.js?v=2.894"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

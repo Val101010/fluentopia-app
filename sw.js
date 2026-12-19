@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fluentopia-v15';
+const CACHE_NAME = 'fluentopia-v16';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

@@ -1,54 +1,38 @@
-const CACHE_NAME = 'fluentopia-v21';
-const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {}));
-  self.skipWaiting();
+// Fluentopia service worker — cacheaza shell-ul aplicatiei pentru pornire rapida.
+// v837: adaugat packs/ (ghiduri + IQ, lazy). v837.1: adaugat fonts/ + audio/ (sunete scurte) in runtime cache.
+// v914: adaugat packs/guides.js + packs/iq.js (lazy, cache la cerere).
+// v918: adaugat packs/ew.js, packs/readp.js, packs/errors.js, packs/tutor.js.
+// v919: cache v15. v920: cache v16. v922: cache v18. v923: cache v19. v924: cache v20. v925: cache v21. v926: cache v22.
+const CACHE = "fluentopia-v22";
+const CORE = ["/fluentopia-app/", "/fluentopia-app/index.html", "/fluentopia-app/manifest.json", "/fluentopia-app/icon-192.png", "/fluentopia-app/icon-512.png"];
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))));
-  self.clients.claim();
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) { if ('focus' in client) return client.focus(); }
-      if (self.clients.openWindow) return self.clients.openWindow('./');
-    })
-  );
-});
-
-// Aplicația pornește imediat din copia salvată pe dispozitiv, iar în fundal se descarcă versiunea nouă.
-// (Dacă profesorul a publicat o versiune mai nouă, aplicația veche se reîncarcă singură — vezi „versiunea minimă".)
-// Firebase/Firestore, YouTube etc. NU trec prin aici: merg direct la rețea.
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  // Pagina lecției Zoom primește „izolare” (COOP/COEP), ca Zoom să poată folosi video HD și vederea în grilă.
-  if (url.pathname.endsWith('/lectie.html')) {
-    event.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
-      const h = new Headers(res.headers);
-      h.set('Cross-Origin-Opener-Policy', 'same-origin');
-      h.set('Cross-Origin-Embedder-Policy', 'credentialless');
-      return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
-    }).catch(() => Response.error()));
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (url.origin !== location.origin) return; // Firebase/CDN: retea directa
+  if (e.request.method !== "GET") return;
+  const isCore = CORE.some((p) => url.pathname === p) || url.pathname.endsWith("/packs/") || url.pathname.includes("/packs/");
+  if (isCore) {
+    // network-first pentru shell + packs: versiunea noua castiga mereu; cache doar ca rezerva offline
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
     return;
   }
-  event.respondWith(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.match(req).then((hit) => {
-        const fresh = fetch(req, { cache: 'no-cache' }).then((res) => {
-          if (res && res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
-          return res;
-        }).catch(() => hit || caches.match('./index.html').then((h) => h || Response.error()));
-        if (hit) { event.waitUntil(fresh.catch(() => {})); return hit; }
-        return fresh;
-      })
-    )
+  // restul (imagini/audio/fonturi din acelasi origin): cache-first cu populare la prima folosire
+  e.respondWith(
+    caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(e.request, copy));
+      return res;
+    }))
   );
 });

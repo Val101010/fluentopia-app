@@ -16186,8 +16186,14 @@ function flJobApply(st, act, p, ctx) {
     const lines = items.map((x) => { const T = flJobT(x); return { id: "job-got-" + x.from + "-" + uid(), delta: x.pts, reason: `${T.icon} ${T.ro} ${x.name} a numărat ${roNum(x.n, T.unit[0], T.unit[1])} (${x.d.slice(8, 10)}.${x.d.slice(5, 7)})`, date: iso }; });
     return { st: { ...st, jobGot: got, points: (st.points || 0) + pts, pointsLog: [...lines, ...(st.pointsLog || [])], jobNews: { id: uid(), at: iso, items, cur: "pts" } } }; }
   if (act === "exchange") { const n = Math.round(Number(p.n) || 0); if (![100, 500, 1000].includes(n)) return null; const have = flAuraBani(st); if (have == null) return { err: "Ai nevoie de un Aura Buddy ca să ai Aura-bani." }; if (have < n) return { err: `Nu ai destui Aura-bani: ai ${flAB(have)}.` };
-    const day0 = localDayKey(new Date(now)); const doneJ = (st.pointsLog || []).filter((l) => l && String(l.id || "").startsWith("abx-" + day0)).reduce((a, l) => a + (l.delta || 0), 0); const doneC = st.abxDay === day0 ? (Number(st.abxTotal) || 0) : 0; const done = Math.max(doneJ, doneC); if (done + n / 10 > 100) return { err: "Azi poți schimba cel mult 1000 de Aura-bani. Revino mâine!" };
-    const exId = "abx-" + day0 + "-" + n + "-" + (done + n / 10); const wb = flAuraBaniAdd(st, -n, exId); if (!wb) return { err: "Ai nevoie de un Aura Buddy ca să ai Aura-bani." }; return { st: { ...wb, abxDay: day0, abxTotal: done + n / 10, points: (st.points || 0) + n / 10, pointsLog: [{ id: exId, delta: n / 10, reason: `🔁 Am schimbat ${flAB(n)} în puncte Fluentopia`, date: iso }, ...(st.pointsLog || [])] } }; }
+    // v924 (M-23): totalul zilei se calculeaza si din abxLog — jurnalul dedicat de pe documentul elevului
+    // (intrari {id, d, n}), imbinat pe id de rebaseStudents: o intrare scrisa pe alt dispozitiv supravietuieste
+    // oricarei copii locale vechi, spre deosebire de contorul scalar abxTotal (la imbinare castiga next) si de
+    // oglinda pointsLog (plafonata la 500). doneJ/doneC raman in max ca semnale mostenite, fail-closed:
+    // migrarea elevilor fara abxLog si flota mixta (versiuni vechi scriu doar pointsLog + abxDay/abxTotal).
+    // La prima scriere, jurnalul se seamana din intrarile abx- de azi ale pointsLog; se pastreaza azi + ieri.
+    const day0 = localDayKey(new Date(now)); const yKey = flDayAdd(day0, -1); const doneJ = (st.pointsLog || []).filter((l) => l && String(l.id || "").startsWith("abx-" + day0)).reduce((a, l) => a + (l.delta || 0), 0); const doneC = st.abxDay === day0 ? (Number(st.abxTotal) || 0) : 0; const logIn = (Array.isArray(st.abxLog) ? st.abxLog : []).filter((e) => e && (e.d === day0 || e.d === yKey)); const doneL = logIn.filter((e) => e.d === day0).reduce((a, e) => a + (Number(e.n) || 0), 0) / 10; const done = Math.max(doneJ, doneC, doneL); if (done + n / 10 > 100) return { err: "Azi poți schimba cel mult 1000 de Aura-bani. Revino mâine!" };
+    const exId = "abx-" + day0 + "-" + n + "-" + (done + n / 10); const wb = flAuraBaniAdd(st, -n, exId); if (!wb) return { err: "Ai nevoie de un Aura Buddy ca să ai Aura-bani." }; const logIds = new Set(logIn.map((e) => e.id)); const seeded = (st.pointsLog || []).filter((l) => l && String(l.id || "").startsWith("abx-" + day0) && !logIds.has(l.id)).map((l) => ({ id: l.id, d: day0, n: (Number(l.delta) || 0) * 10 })); const abxLog = logIds.has(exId) ? [...logIn, ...seeded] : [...logIn, ...seeded, { id: exId, d: day0, n }]; return { st: { ...wb, abxDay: day0, abxTotal: done + n / 10, abxLog, points: (st.points || 0) + n / 10, pointsLog: [{ id: exId, delta: n / 10, reason: `🔁 Am schimbat ${flAB(n)} în puncte Fluentopia`, date: iso }, ...(st.pointsLog || [])] } }; }
   return null;
 }
 function FlJobCard({ student, allStudents, onJob }) {
@@ -27930,14 +27936,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.900";
+const APP_VERSION="v2.901";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.900) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.901) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.900",iq:"packs/iq.js?v=2.900",ew:"packs/ew.js?v=2.900",errors:"packs/errors.js?v=2.900",readp:"packs/readp.js?v=2.900",tutor:"packs/tutor.js?v=2.900"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.901",iq:"packs/iq.js?v=2.901",ew:"packs/ew.js?v=2.901",errors:"packs/errors.js?v=2.901",readp:"packs/readp.js?v=2.901",tutor:"packs/tutor.js?v=2.901"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

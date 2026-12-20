@@ -2,8 +2,8 @@
 // v837: adaugat packs/ (ghiduri + IQ, lazy). v837.1: adaugat fonts/ + audio/ (sunete scurte) in runtime cache.
 // v914: adaugat packs/guides.js + packs/iq.js (lazy, cache la cerere).
 // v918: adaugat packs/ew.js, packs/readp.js, packs/errors.js, packs/tutor.js.
-// v919: cache v15. v920: cache v16. v922: cache v18. v923: cache v19. v924: cache v20. v925: cache v21. v926: cache v22.
-const CACHE = "fluentopia-v22";
+// v919: cache v15. v920: cache v16. v922: cache v18. v923: cache v19. v924: cache v20. v925: cache v21. v926: cache v22. v927: cache v23.
+const CACHE = "fluentopia-v23";
 const CORE = ["/fluentopia-app/", "/fluentopia-app/index.html", "/fluentopia-app/manifest.json", "/fluentopia-app/icon-192.png", "/fluentopia-app/icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));

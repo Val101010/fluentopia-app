@@ -2839,6 +2839,56 @@ const FL_QPACKS_GRAMMAR = [
   ["can", "🦘 can / can't", () => [...flQuestFromWb((x) => /can \/ can't/i.test(x.skill)), ...FL_QX("can / can't", [["🐦 Birds ___ fly.", ["can", "can't"], "can"], ["🐘 Elephants ___ fly.", ["can't", "can"], "can't"], ["___ you swim? — Yes, I can.", ["Can", "Do", "Are"], "Can"], ["Can a fish walk?", ["No, it can't.", "Yes, it can.", "No, it isn't."], "No, it can't."], ["She can ___ the piano.", ["play", "plays", "playing"], "play"], ["Care e corect?", ["I can ride a bike.", "I can rides a bike.", "I can to ride a bike."], "I can ride a bike."], ["Can your dad cook? (da)", ["Yes, he can.", "Yes, he can cook it.", "Yes, he does."], "Yes, he can."], ["🐟 Fish ___ swim.", ["can", "can't"], "can"]])]],
   ["prescont", "🏃 Present continuous (acum: -ing)", () => [...flQuestFromFeature("short-ing"), ...flQuestFromWb((x) => /present continuous|am \/ is \/ are \+ -ing|I am \+ verb/i.test(x.skill))]],
   ["pressimple", "📅 Present simple (he likes, does she…?)", () => [...flQuestFromFeature("do-does"), ...flQuestFromWb((x) => /like \/ likes|Present simple|do sau does/i.test(x.skill))]],
+  ["dodoes", "🔀 Do / Does / Don't / Doesn't", () => [
+    ...FL_QX("do sau does", [
+      ["___ you play football on Saturday?", ["Do", "Does"], "Do"],
+      ["___ your friends like games?", ["Do", "Does"], "Do"],
+      ["___ we sing in the morning?", ["Do", "Does"], "Do"],
+      ["___ they have breakfast at home?", ["Do", "Does"], "Do"],
+      ["___ he throw the ball?", ["Does", "Do"], "Does"],
+      ["___ she skip in the garden?", ["Does", "Do"], "Does"],
+      ["___ Tom hop and jump in the garden?", ["Does", "Do"], "Does"],
+      ["___ your sister read books?", ["Does", "Do"], "Does"],
+      ["___ the dog run fast?", ["Does", "Do"], "Does"]]),
+    ...FL_QX("don't / doesn't", [
+      ["I ___ like trousers. (nu)", ["don't", "doesn't"], "don't"],
+      ["We ___ play tennis on Monday. (nu)", ["don't", "doesn't"], "don't"],
+      ["The girls ___ sing at school. (nu)", ["don't", "doesn't"], "don't"],
+      ["Maria ___ like the jacket. (nu)", ["doesn't", "don't"], "doesn't"],
+      ["The fish ___ walk. (nu)", ["doesn't", "don't"], "doesn't"],
+      ["My dad ___ play games. (nu)", ["doesn't", "don't"], "doesn't"]]),
+    ...FL_QX("do / does: răspunsuri scurte", [
+      ["Do you like singing? (da)", ["Yes, I do.", "Yes, I does.", "Yes, I am."], "Yes, I do."],
+      ["Does he like trains? (nu)", ["No, he doesn't.", "No, he don't.", "No, he isn't."], "No, he doesn't."],
+      ["Does she like dolls? (da)", ["Yes, she does.", "Yes, she do.", "Yes, she is."], "Yes, she does."]]),
+    ...FL_QX("do / does: propoziția corectă", [
+      ["Care e corect? (întrebarea)", ["Does she like planes?", "Does you like planes?", "Do she like planes?"], "Does she like planes?"],
+      ["Care e corect? (propoziția)", ["He doesn't like paper.", "He don't like paper.", "He not like paper."], "He doesn't like paper."]])]],
+  ["likelikes", "❤️ Like / Likes", () => [
+    ...FL_QX("like / likes (he, she, it likes)", [
+      ["She ___ apples. 🍎", ["likes", "like"], "likes"],
+      ["They ___ football. ⚽", ["like", "likes"], "like"],
+      ["He ___ music. 🎵", ["likes", "like"], "likes"],
+      ["I ___ English. 📚", ["like", "likes"], "like"],
+      ["You ___ bananas. 🍌", ["like", "likes"], "like"],
+      ["My friend ___ dancing. 💃", ["likes", "like"], "likes"],
+      ["It ___ balls.", ["likes", "like"], "likes"],
+      ["Anna and Tom ___ chess. ♟️", ["like", "likes"], "like"]]),
+    ...FL_QX("Present simple: Does she …? / She doesn't …", [
+      ["Care e corect?", ["Does she like tennis?", "Does she likes tennis?", "Do she like tennis?"], "Does she like tennis?"],
+      ["Do they like games? (da)", ["Yes, they do.", "Yes, they does.", "Yes, they like."], "Yes, they do."],
+      ["He ___ like cheese. (nu)", ["doesn't", "don't"], "doesn't"],
+      ["The girls ___ like dresses. (nu)", ["don't", "doesn't"], "don't"]]),
+    ...FL_QX("like + verb-ing", [
+      ["She likes ___.", ["swimming", "swim", "swims"], "swimming"],
+      ["I like ___ books.", ["reading", "read", "reads"], "reading"],
+      ["They like ___ football.", ["playing", "play", "plays"], "playing"]]),
+    ...FL_QX("like / likes (he, she, it likes)", [
+      ["👧 Ana has got a cat. Ana plays with her cat every day. Choose the true sentence.", ["Ana likes cats.", "Ana likes dogs.", "We like cats.", "Tom likes cats."], "Ana likes cats."],
+      ["👦👦 Tom and Dan play football on Saturday. Choose the true sentence.", ["Tom and Dan like football.", "Tom likes football.", "They like tennis.", "She likes football."], "Tom and Dan like football."],
+      ["👧👦 Maria and I swim on Sunday. Choose the true sentence.", ["We like swimming.", "We like dancing.", "She likes swimming.", "They like dancing."], "We like swimming."],
+      ["Build the sentence: He · likes · football", ["He likes football.", "He football likes.", "Likes he football.", "Football likes he."], "He likes football."],
+      ["Build the sentence: She · likes · cats", ["She likes cats.", "She cats likes.", "Likes she cats.", "Cats likes she."], "She likes cats."]])]],
   ["demo", "👉 this / that / these / those", () => [...flQuestFromWb((x) => /this \/ that/i.test(x.skill)), ...FL_QX("this / that / these / those", [["(aproape, unul) ___ is my pen.", ["This", "That", "These"], "This"], ["(departe, unul) ___ is a castle.", ["That", "This", "Those"], "That"], ["(aproape, mai mulți) ___ are my shoes.", ["These", "Those", "This"], "These"], ["(departe, mai mulți) ___ are clouds.", ["Those", "These", "That"], "Those"], ["Those ___ my friends.", ["are", "is"], "are"], ["This ___ my sister.", ["is", "are"], "is"], ["Pluralul pentru „That is a bird.”", ["Those are birds.", "These are birds.", "Those is birds."], "Those are birds."]])]],
   ["thereis", "🏠 there is / there are / there was", () => flQuestFromWb((x) => /There is|There was|How many … are there/i.test(x.skill))],
   ["prep", "📦 Prepoziții de loc și de mișcare", () => flQuestFromWb((x) => /in \/ on \/ under|between \/ behind|over \/ under \/ across/i.test(x.skill))],
@@ -28371,14 +28421,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.905";
+const APP_VERSION="v2.906";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.905) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.906) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.905",iq:"packs/iq.js?v=2.905",ew:"packs/ew.js?v=2.905",errors:"packs/errors.js?v=2.905",readp:"packs/readp.js?v=2.905",tutor:"packs/tutor.js?v=2.905"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.906",iq:"packs/iq.js?v=2.906",ew:"packs/ew.js?v=2.906",errors:"packs/errors.js?v=2.906",readp:"packs/readp.js?v=2.906",tutor:"packs/tutor.js?v=2.906"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

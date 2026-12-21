@@ -10231,6 +10231,13 @@ function flReadScore(p, heard, secs, conf, manualBad, spanSecs) {
 }
 // CEFR la citire: din acuratețea ponderată; coboară CEL MULT un sub-nivel dintr-o citire (fără prăpăstiile -2/-3)
 function flReadCefr(lk, sc) { if (sc && sc.short) return { k: null, up: false, sure: false, short: true }; const i = flReadIdx(lk); const a = sc && typeof sc.wacc === "number" ? sc.wacc : (sc ? sc.score : 0); const d = a >= 88 ? 0 : 1; const k = FL_READ_LEVELS[Math.max(0, i - d)].k; return { k, up: a >= 95 && sc.wpm >= sc.target && i < 11, sure: d === 0 }; }
+// v939 (E4/Build B): instantaneul propunerii mașinii la o citire — aceleași formule ca
+// propunerea inițială din lecțiile live (flReadCefr + flReadCal, cu nota minimă a
+// fluxului live, cal.n || 4), plus încrederea ASR rotunjită la 2 zecimale. Se scrie
+// LÂNGĂ valorile finale ale profesorului, niciodată în locul lor: perechea de calibrare
+// nu se mai pierde când profesorul ajustează. La pasajele „short" (inclusiv definițiile)
+// propunerea e nulă prin regulă, ca azi; rămâne conf, măsurătoarea reală.
+function flReadAiSnap(lvl, res) { const sc = res || {}; const ce = sc.short ? { k: null, up: false } : flReadCefr(lvl, sc); const cal = sc.short ? null : flReadCal(sc.wacc); return { aiCefr: ce.k || null, aiCal: cal ? cal.t : null, aiGrade: cal ? (cal.n || 4) : 0, aiUp: !!ce.up, conf: Math.round((Number(sc.conf) || 0) * 100) / 100 }; }
 // recunoașterea vocii (Chrome, Edge, Android, iPhone cu Safari nou); repornim singuri după pauze
 function flReadRecognizer({ onText, onState }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;
@@ -10459,7 +10466,7 @@ function flOralBuildSpkEntry(o){
   return{id:"spk-"+o.sess,at:o.now,bank:o.bank.id,target:o.bank.target,mode:"self",status:"pending",testId:o.test.id,
     aiCefr:ok?o.est.cefr:null,anchor:ok?o.est.anchor:null,words:ok?o.est.words:words,wpm:ok?o.est.wpm:0,
     parts:ok?o.est.parts:null,lowConf:ok?!!o.est.lowConf:false,conf:ok?(o.est.conf||0):0,noEstimate:!ok,
-    perQ,audioPaths:o.audioPaths||{},supportMode:o.supportMode||"",alg:FL_SPK_ALG_VER};
+    perQ,audioPaths:o.audioPaths||{},supportMode:o.supportMode||"",alg:FL_SPK_ALG_VER,est:ok?{guiraud:o.est.guiraud,msl:o.est.msl,linkHits:o.est.linkHits,longShare:o.est.longShare,perConf:o.est.perConf}:null};
 }
 // Planul de lacune al vorbirii, construit DOAR din dovezi (design §3.4): structura-țintă
 // ABSENTĂ din transcriere, sau componentă a estimării < 50. Întrebările sărite nu produc lacune.
@@ -10534,7 +10541,7 @@ function flOralApproveSpeaking(cur,sid,entryId,choice,ctx,now){
     // apoi cls.curModule (ctx.cls, trimis de handleOralApproveSpk).
     const built=flSpkBuildResult({student:s,cefr:choice.cefr,mode:"self",sess:String(en.id).replace(/^spk-/,""),bank,
       aiCefr:en.noEstimate?null:en.aiCefr,
-      measures:{words:en.words||0,wpm:en.wpm||0,parts:en.parts||null,lowConf:!!en.lowConf,src:"student"},
+      measures:{words:en.words||0,wpm:en.wpm||0,parts:en.parts||null,lowConf:!!en.lowConf,src:"student",est:en.est||null},
       cm:test&&test.curriculumModule!=null?test.curriculumModule:(ctx&&ctx.cls&&ctx.cls.curModule&&Number(ctx.cls.curModule.no)?Number(ctx.cls.curModule.no):null),
       supportMode:en.supportMode||"",perQ:(en.perQ||[]).map(p=>({qid:p.qid,words:p.words||0})),teacherName:ctx&&ctx.teacherName});
     const e2={...en,status:"approved",cefr:built.entry.cefr,cal:built.entry.cal,grade:built.entry.grade,score:built.entry.score,
@@ -11111,7 +11118,7 @@ function flDefWords(set) { return ((set && set.words) || []).filter((w) => w && 
 function flDefRegisterPack() { try { flDefAllSets().forEach((s) => flDefWords(s).forEach((w) => { const p = flDefPassage(s, w); if (!FL_DEF_PMAP[p.id]) FL_DEF_PMAP[p.id] = p; if (w.defS) { const pe = flDefPassage(s, w, "easy"); if (!FL_DEF_PMAP[pe.id]) FL_DEF_PMAP[pe.id] = pe; } })); } catch (e) {} }
 // înregistrarea din readings: EXACT forma celei din Great Books (commit din FlReadLesson), cu mode „live" și src „definitions"
 function flDefEntry(o) {
-  return { id: "read-" + o.sess, at: o.at, pid: o.passage.id, lvl: o.passage.l, mode: o.mode || "live", acc: o.res.acc, wpm: o.res.wpm, score: o.res.score, cefr: o.fin.cefr, up: !!o.fin.up, cal: o.fin.cal, grade: Number(o.fin.grade) || 0, missed: (o.res.missed || []).slice(0, 16), src: "definitions", secs: o.res.secs || 0, by: o.teacherName || "Mr. Vale", short: !!o.res.short, ...(o.passage && o.passage.dv ? { dv: o.passage.dv } : {}) };
+  return { id: "read-" + o.sess, at: o.at, pid: o.passage.id, lvl: o.passage.l, mode: o.mode || "live", acc: o.res.acc, wpm: o.res.wpm, score: o.res.score, cefr: o.fin.cefr, up: !!o.fin.up, cal: o.fin.cal, grade: Number(o.fin.grade) || 0, missed: (o.res.missed || []).slice(0, 16), src: "definitions", secs: o.res.secs || 0, by: o.teacherName || "Mr. Vale", short: !!o.res.short, ...flReadAiSnap(o.passage.l, o.res), ...(o.passage && o.passage.dv ? { dv: o.passage.dv } : {}) };
 }
 // slide-ul Cambridge: poză mare + „What is it?" + fișa de dicționar; cuvintele se colorează live ca la Great Books
 function FlDefSlide({ wd, ok, cur, reader, small, reveal, badWords, onWord, heard, heardSegs, listen, variant, onVariant, onBankWord }) {
@@ -11447,11 +11454,11 @@ function FlReadLesson({ cls, classId, students, updateStudents, teacherName, onC
     const secs2 = fromStudent ? ((rd.t1 || end) - (rd.t0 || end)) / 1000 : (end - (t0 || end)) / 1000;
     const conf = fromStudent ? rd.conf || 0 : (src === "manual" ? 0 : __confT); const span2 = fromStudent ? (rd.span || 0) : (src === "manual" ? 0 : __spanT); const __civ = corrRef.current.iv.slice(); if (corrRef.current.open != null) __civ.push([corrRef.current.open, flReadHeard(tx).length]); const __cf = src === "teacher" ? flReadCorrFilter(tx, __civ) : { text: tx, n: 0, segs: null }; const sc = flReadScore(p, src === "manual" ? "" : __cf.text, secs2, conf, src === "manual" ? bad : null, span2);
     const ce = flReadCefr(p.l, sc); const cal = sc.short ? null : flReadCal(sc.wacc); setRes({ ...sc, secs: Math.round(secs2), conf, corrN: __cf.n, corrSegs: __cf.segs, rawTx: src === "manual" ? "" : tx }); corrRef.current.open = null; setCorrOpen(null); setFin(sc.short ? { cefr: null, up: false, cal: null, grade: 0 } : { cefr: ce.k, up: ce.up, cal: cal.t, grade: cal.n || 4 }); setAck(false); setPhase("done"); save({ phase: "done", doneAt: Date.now() });
-    try { const __finD = sc.short ? { cefr: null, up: false, cal: null, grade: 0 } : { cefr: ce.k, up: ce.up, cal: cal.t, grade: cal.n || 4 }; const __resD = { ...sc, secs: Math.round(secs2), conf }; const __sessD = (live && live.sess) || window.__flReadSess || ""; if (__sessD && st) { const __entry = { id: "read-" + __sessD, at: new Date().toISOString(), pid: p.id, lvl: p.l, mode: graded ? "test" : "live", acc: __resD.acc, wpm: __resD.wpm, score: __resD.score, cefr: __finD.cefr, up: !!__finD.up, cal: __finD.cal, grade: Number(__finD.grade) || 0, missed: sc.missed.slice(0, 16), src, secs: __resD.secs || 0, by: teacherName || "Mr. Vale", short: !!sc.short }; const __cm = cls && cls.curModule && Number(cls.curModule.no) ? Number(cls.curModule.no) : null; const __tr = graded && !sc.short ? { id: "read-" + __entry.id, testId: "tled-" + st.classId + "-reading-" + (__cm || 0), classId: st.classId, module: __cm ? "Modulul " + __cm : "", curriculumModule: __cm, score: Math.max(0, Math.min(100, (Number(__finD.grade) || 0) * 10)), notes: "📖 Test de citire (lectură la prima vedere): \u201e" + p.w + "\u201d, " + p.a + " \u00b7 " + p.l + " \u00b7 CEFR " + __finD.cefr + " \u00b7 " + __finD.cal, date: __entry.at, kind: "eval", readId: __entry.id } : null; writeDraft(st.id, { kind: "read", sid: st.id, name: st.name, sess: __sessD, entry: __entry, tr: __tr, resPub: { sess: __sessD, sid: st.id, cefr: __finD.cefr, cal: __finD.cal, up: !!__finD.up, acc: __resD.acc, wpm: __resD.wpm, score: __resD.score, secs: __resD.secs || 0, grade: Number(__finD.grade) || 0, mode: graded ? "test" : "live", src, lvl: p.l, pid: p.id }, pron: flReadPronWords(sc.missed), pw: p.w, readLvlTo: lvl[st.id] || null, at: Date.now() }); } } catch (e) {}
+    try { const __finD = sc.short ? { cefr: null, up: false, cal: null, grade: 0 } : { cefr: ce.k, up: ce.up, cal: cal.t, grade: cal.n || 4 }; const __resD = { ...sc, secs: Math.round(secs2), conf }; const __sessD = (live && live.sess) || window.__flReadSess || ""; if (__sessD && st) { const __entry = { id: "read-" + __sessD, at: new Date().toISOString(), pid: p.id, lvl: p.l, mode: graded ? "test" : "live", acc: __resD.acc, wpm: __resD.wpm, score: __resD.score, cefr: __finD.cefr, up: !!__finD.up, cal: __finD.cal, grade: Number(__finD.grade) || 0, missed: sc.missed.slice(0, 16), src, secs: __resD.secs || 0, by: teacherName || "Mr. Vale", short: !!sc.short, ...flReadAiSnap(p.l, __resD) }; const __cm = cls && cls.curModule && Number(cls.curModule.no) ? Number(cls.curModule.no) : null; const __tr = graded && !sc.short ? { id: "read-" + __entry.id, testId: "tled-" + st.classId + "-reading-" + (__cm || 0), classId: st.classId, module: __cm ? "Modulul " + __cm : "", curriculumModule: __cm, score: Math.max(0, Math.min(100, (Number(__finD.grade) || 0) * 10)), notes: "📖 Test de citire (lectură la prima vedere): \u201e" + p.w + "\u201d, " + p.a + " \u00b7 " + p.l + " \u00b7 CEFR " + __finD.cefr + " \u00b7 " + __finD.cal, date: __entry.at, kind: "eval", readId: __entry.id } : null; writeDraft(st.id, { kind: "read", sid: st.id, name: st.name, sess: __sessD, entry: __entry, tr: __tr, resPub: { sess: __sessD, sid: st.id, cefr: __finD.cefr, cal: __finD.cal, up: !!__finD.up, acc: __resD.acc, wpm: __resD.wpm, score: __resD.score, secs: __resD.secs || 0, grade: Number(__finD.grade) || 0, mode: graded ? "test" : "live", src, lvl: p.l, pid: p.id }, pron: flReadPronWords(sc.missed), pw: p.w, readLvlTo: lvl[st.id] || null, at: Date.now() }); } } catch (e) {}
   }
   function commit() {
     if (!st || !p || !res || phase !== "done" || window.__flReadCommitting) return false; if (res.unsafe && !ack) { flNote(flT("read.unsafeNote",{wacc:res.wacc,conf:(res.conf > 0 ? flT("read.asrConfComma",{pct:Math.round(res.conf * 100)}) : "")})); return false; } window.__flReadCommitting = true; setTimeout(() => { window.__flReadCommitting = false; }, 4000);
-    const __sess = (live && live.sess) || window.__flReadSess || uid(); const cal = fin.cal; const entry = { id: "read-" + __sess, at: new Date().toISOString(), pid: p.id, lvl: p.l, mode: graded ? "test" : "live", acc: res.acc, wpm: res.wpm, score: res.score, cefr: fin.cefr, up: !!fin.up, cal, grade: Number(fin.grade) || 0, missed: res.missed.slice(0, 16), src, secs: res.secs || 0, by: teacherName || "Mr. Vale", short: !!res.short };
+    const __sess = (live && live.sess) || window.__flReadSess || uid(); const cal = fin.cal; const entry = { id: "read-" + __sess, at: new Date().toISOString(), pid: p.id, lvl: p.l, mode: graded ? "test" : "live", acc: res.acc, wpm: res.wpm, score: res.score, cefr: fin.cefr, up: !!fin.up, cal, grade: Number(fin.grade) || 0, missed: res.missed.slice(0, 16), src, secs: res.secs || 0, by: teacherName || "Mr. Vale", short: !!res.short, ...flReadAiSnap(p.l, res) };
     const now = entry.at; const cm = cls && cls.curModule && Number(cls.curModule.no) ? Number(cls.curModule.no) : null;
     const tr = graded && !res.short ? { id: "read-" + entry.id, testId: "tled-" + st.classId + "-reading-" + (cm || 0), classId: st.classId, module: cm ? "Modulul " + cm : "", curriculumModule: cm, score: Math.max(0, Math.min(100, (Number(fin.grade) || 0) * 10)), notes: `📖 Test de citire (lectură la prima vedere): „${p.w}”, ${p.a} · ${p.l} · CEFR ${fin.cefr} · ${cal}`, date: now, kind: "eval", readId: entry.id } : null;
     const pron = flReadPronWords(res.missed);
@@ -11781,7 +11788,7 @@ function flSpkEstimate(answers, anchorK) {
   const a = flReadIdx(anchorK);
   const off = total >= 93 ? 1 : total >= 80 ? 0 : total >= 66 ? -1 : total >= 52 ? -2 : total >= 38 ? -3 : -4;
   const cefr = FL_READ_LEVELS[Math.max(0, Math.min(FL_READ_LEVELS.length - 1, a + off))].k;
-  return { ok: true, cefr, total, parts: { flu, voc, cmp, tgt }, words: W, wpm, conf: Math.round(confAvg * 100) / 100, lowConf, anchor: anchorK };
+  return { ok: true, cefr, total, parts: { flu, voc, cmp, tgt }, words: W, wpm, conf: Math.round(confAvg * 100) / 100, lowConf, anchor: anchorK, guiraud: Math.round(guiraud * 100) / 100, msl: Math.round(msl * 100) / 100, linkHits, longShare: Math.round(longShare * 10000) / 10000, perConf: per.map((x) => Math.round((Number(x.conf) || 0) * 100) / 100) };
 }
 // Banda + scorul din calificativul CEFR, relativ la nivelul-țintă al băncii — aceeași
 // scară numerică flReadCal (FB+..Încă nu) și același plafon de scor ca testele de citire.
@@ -11807,7 +11814,7 @@ function flSpkBuildResult(o) {
   const bank = o.bank || FL_SPK_BANK_0225;
   const band = flSpkGrade(o.cefr, bank.target);
   const now = new Date().toISOString();
-  const entry = { id: "spk-" + o.sess, at: now, bank: bank.id, target: bank.target, mode: o.mode, cefr: o.cefr, cal: band.t, grade: band.n, score: band.score, aiCefr: o.aiCefr || null, teacherCefr: o.cefr, confirmedBy: o.teacherName || "Mr. Vale", words: (o.measures && o.measures.words) || 0, wpm: (o.measures && o.measures.wpm) || 0, parts: (o.measures && o.measures.parts) || null, lowConf: !!(o.measures && o.measures.lowConf), src: (o.measures && o.measures.src) || "student", supportMode: o.supportMode || null, perQ: Array.isArray(o.perQ) ? o.perQ : null, alg: FL_SPK_ALG_VER };
+  const entry = { id: "spk-" + o.sess, at: now, bank: bank.id, target: bank.target, mode: o.mode, cefr: o.cefr, cal: band.t, grade: band.n, score: band.score, aiCefr: o.aiCefr || null, teacherCefr: o.cefr, confirmedBy: o.teacherName || "Mr. Vale", words: (o.measures && o.measures.words) || 0, wpm: (o.measures && o.measures.wpm) || 0, parts: (o.measures && o.measures.parts) || null, lowConf: !!(o.measures && o.measures.lowConf), src: (o.measures && o.measures.src) || "student", supportMode: o.supportMode || null, perQ: Array.isArray(o.perQ) ? o.perQ : null, alg: FL_SPK_ALG_VER, est: (o.measures && o.measures.est) || null };
   // v904 (E3): componentele masurate (parts) ajung in rezultat ca defalcare, in
   // forma consumata deja [{name, pct}]; fara parts, o singura intrare SPEAKING
   // cu scorul de banda. Valorile sunt cele de pe cardul de aprobare.
@@ -11982,7 +11989,7 @@ function FlSpkLesson({ cls, students, updateStudents, teacherName, onClose, onBa
   const spkBuildNow = () => {
     if (!speaker || !pick) return null;
     const aiCefr = segMode === "teacher" ? null : (est && est.ok ? est.cefr : null);
-    const measures = est && est.ok ? { words: est.words, wpm: est.wpm, parts: est.parts, lowConf: est.lowConf, src: (Object.values(answers)[0] || {}).src || "student" } : { words: totalWords, wpm: 0, parts: null, lowConf: segMode !== "teacher", src: (Object.values(answers)[0] || {}).src || "student" };
+    const measures = est && est.ok ? { words: est.words, wpm: est.wpm, parts: est.parts, lowConf: est.lowConf, src: (Object.values(answers)[0] || {}).src || "student", est: { guiraud: est.guiraud, msl: est.msl, linkHits: est.linkHits, longShare: est.longShare, perConf: est.perConf } } : { words: totalWords, wpm: 0, parts: null, lowConf: segMode !== "teacher", src: (Object.values(answers)[0] || {}).src || "student", est: null };
     const cm = cls && cls.curModule && Number(cls.curModule.no) ? Number(cls.curModule.no) : null;
     return flSpkBuildResult({ student: speaker, sess: sessRef.current, cefr: pick, aiCefr, mode: segMode, measures, cm, teacherName, supportMode: (typeof flSupportMode === "function" && flSupportMode(speaker)) || "standard", perQ: Object.values(answers).map((a) => ({ qid: a.qid, words: flSpkWords(a.tx).length })).sort((a, b) => a.qid - b.qid) });
   };
@@ -14515,7 +14522,7 @@ function FlAuraLevels({ students, classes, tests, activeClassId, teacherName, on
   const kids = (students || []).filter((s) => s && (s.classId === activeClassId || (s.extraClassIds || []).includes(activeClassId)) && !flPaused(s)).sort((a, b) => String(a.name).localeCompare(String(b.name), "ro"));
   const rows = kids.map((s) => { const sc = (classes || []).find((c) => c.id === s.classId) || cls; const est = flAuraEstimate(s, sc, tests); let mon = null; try { mon = flAuraMonitor(s, sc, tests); } catch (e) {} return { s, est, mon }; });
   const by = teacherName || "Mr. Vale";
-  const journalFor = (s, est, mon, kind, chosen) => ({ kind, prop: est && est.propName ? est.propName : null, chosen: chosen || null, prev: s.auraLevel ? s.auraLevel.step : null, delta: mon ? mon.delta : null, conf: est ? est.conf : null, confEff: mon ? mon.confEff : null, n: est ? est.n : 0, per: est ? est.per.filter((p) => p.n).map((p) => ({ name: p.name, n: p.n, pct: p.pct })) : [], alg: FL_AURA_ALG_VER, at: new Date().toISOString(), by });
+  const journalFor = (s, est, mon, kind, chosen) => ({ kind, prop: est && est.propName ? est.propName : null, chosen: chosen || null, prev: s.auraLevel ? s.auraLevel.step : null, delta: mon ? mon.delta : null, conf: est ? est.conf : null, confEff: mon ? mon.confEff : null, n: est ? est.n : 0, per: est ? est.per.filter((p) => p.n).map((p) => ({ name: p.name, n: p.n, pct: p.pct })) : [], snap: est ? { per: est.per.map((p) => ({ name: p.name, n: p.n, pct: p.pct })), src: { test: (est.src && est.src.test) || 0, gap: (est.src && est.src.gap) || 0, word: (est.src && est.src.word) || 0, grade: (est.src && est.src.grade) || 0 }, n: est.n } : null, alg: FL_AURA_ALG_VER, at: new Date().toISOString(), by });
   const approve = (s, est, mon, step, kind) => { onSet(s.id, { step, at: new Date().toISOString(), by, est: est && est.propName ? { prop: est.propName, work: est.workName, n: est.n, conf: est.conf, alg: FL_AURA_ALG_VER } : null }); if (onJournal) onJournal(s.id, journalFor(s, est, mon, kind || "set", step)); };
   const hideLevel = (s, est, mon) => { onSet(s.id, null); if (onJournal) onJournal(s.id, journalFor(s, est, mon, "hide", null)); };
   const ready = rows.filter((r) => r.est.propName && r.est.conf !== "mică" && (!r.s.auraLevel || r.s.auraLevel.step !== r.est.propName) && !(r.mon && r.mon.flagBulk));
@@ -14564,6 +14571,30 @@ function FlAuraLevels({ students, classes, tests, activeClassId, teacherName, on
 // decizie și nu schimbă niciun algoritm. Regula de aur e afișată în antet și în fiecare
 // secțiune: „Estimarea propune · Profesorul decide · Versiunea se jurnalizează".
 // (Studiul de caz Aura Scale — Ania; evaluarea continuă a Speaking-ului, cerută 17 dec.)
+// v939-BEGIN determ-summary
+// ===== Determinări (v939, E4/Build B) — vederea peste fișele determinărilor păstrate
+// la momentul deciziei: citiri live cu propunerea mașinii (aiCefr/aiCal + conf, din
+// flReadAiSnap), vorbire cu intermediatele estimatorului (est pe intrarea pending,
+// moștenite la aprobare), Aura cu instantaneul dovezilor (snap în auraJournal).
+// DOAR citire: niciun eveniment nou, nicio scriere. Intrările vechi, fără noile
+// câmpuri, sunt numărate ca „fără fișă" și nu intră în perechi. Perechile de citire
+// de aici le includ și pe cele live necorectate ulterior (decizia profesorului e
+// calificativul final salvat); rezumatul vechi din secțiunea Citiri
+// (flReadCalibSummary) rămâne neatins și își păstrează regulile lui.
+function flDetermSummary(students) {
+  const stat = (ds) => { if (!ds.length) return null; const n = ds.length; const mean = ds.reduce((a, b) => a + b, 0) / n; const abs = ds.reduce((a, b) => a + Math.abs(b), 0) / n; const dist = {}; ds.forEach((d) => { dist[d] = (dist[d] || 0) + 1; }); return { n, mean: Math.round(mean * 100) / 100, abs: Math.round(abs * 100) / 100, exact: Math.round(100 * ds.filter((d) => d === 0).length / n), near: Math.round(100 * ds.filter((d) => Math.abs(d) <= 1).length / n), dist }; };
+  const rd = { preserved: 0, ds: [], pending: [], unsafe: [], noMeasure: [] };
+  const spk = { preserved: 0, byAlg: {}, pending: [], noEst: 0 };
+  const au = { withSnap: 0, legacy: 0, byAlg: {}, alarms: [] };
+  (students || []).forEach((s) => { if (!s) return;
+    (s.readings || []).forEach((r) => { if (!r) return; if (("aiCal" in r) || ("aiCefr" in r) || ("conf" in r)) rd.preserved++; if (r.status === "pending") rd.pending.push({ s, r }); if (r.unsafe) rd.unsafe.push({ s, r }); if (r.noMeasure) rd.noMeasure.push({ s, r }); let ai = null, teacher = null; if (r.aiCal && (r.aiCal in FL_READ_CAL_N)) { ai = r.aiCal; if (r.status === "approved" && r.cal) teacher = r.cal; else if (!r.status && r.cal) teacher = r.cal; } else if (r.correctedBy && r.prevCal && (r.prevCal in FL_READ_CAL_N) && r.cal && (r.cal in FL_READ_CAL_N)) { ai = r.prevCal; teacher = r.cal; } if (ai && teacher && (teacher in FL_READ_CAL_N)) rd.ds.push(FL_READ_CAL_N[teacher] - FL_READ_CAL_N[ai]); });
+    (s.speakings || []).forEach((e) => { if (!e) return; if (e.est) spk.preserved++; if (e.status === "pending") spk.pending.push({ s, e }); if (e.noEstimate) spk.noEst++; if (e.aiCefr && e.cefr) { const k = e.alg || "fără versiune"; (spk.byAlg[k] = spk.byAlg[k] || []).push(flReadIdx(e.cefr) - flReadIdx(e.aiCefr)); } });
+    (s.auraJournal || []).forEach((j) => { if (!j) return; if (j.snap) { au.withSnap++; if (j.prop && j.chosen) { const k = j.alg || "fără versiune"; (au.byAlg[k] = au.byAlg[k] || []).push(flAuraIdx(j.chosen) - flAuraIdx(j.prop)); } if (typeof j.delta === "number" && j.delta >= 2) au.alarms.push({ s, j }); } else au.legacy++; });
+  });
+  const byAlgStat = (m) => { const o = {}; Object.keys(m).sort().forEach((k) => { o[k] = stat(m[k]); }); return o; };
+  return { read: { preserved: rd.preserved, pairs: stat(rd.ds), pending: rd.pending, unsafe: rd.unsafe, noMeasure: rd.noMeasure }, spk: { preserved: spk.preserved, byAlg: byAlgStat(spk.byAlg), pending: spk.pending, noEst: spk.noEst }, aura: { withSnap: au.withSnap, legacy: au.legacy, byAlg: byAlgStat(au.byAlg), alarms: au.alarms } };
+}
+// v939-END determ-summary
 function FlCalibration({ students, classes, tests }) {
   const h = React.createElement; const [clsId, setClsId] = React.useState("all");
   const RULE = "Estimarea propune · Profesorul decide · Versiunea se jurnalizează";
@@ -14581,6 +14612,7 @@ function FlCalibration({ students, classes, tests }) {
   // v922-BEGIN calib-vars
   const rd = flReadCalibSummary(kids);
   const spkG = flSpkCalibGroups(kids);
+  const det = flDetermSummary(kids); // v939: fișele determinărilor păstrate (E4)
   const blockedWl = flBlockedWorklist(sum.rows);
   // v922-END calib-vars
   const clsName = (id) => { const c = (classes || []).find((x) => x.id === id); return c ? c.name : ""; };
@@ -14594,6 +14626,7 @@ function FlCalibration({ students, classes, tests }) {
   const vecEnds = (v) => { let lo = v[0], hi = v[0]; v.forEach((x) => { if (x.prop < lo.prop) lo = x; if (x.prop > hi.prop) hi = x; }); return { lo, hi }; };
   const statTxt = (st) => st ? `n=${st.n} · Δ mediu ${st.mean > 0 ? "+" : ""}${st.mean} trepte · |Δ| mediu ${st.abs} · acord exact ${st.exact}% · la ±1 treaptă ${st.near}%` : null;
   const pctOf = (x) => x && x.total ? Math.round(100 * x.n / x.total) : 0;
+  const distTxt = (dist) => dist ? Object.keys(dist).map((k) => Number(k)).sort((a, b) => a - b).map((d) => `Δ ${d > 0 ? "+" : ""}${d}: ${dist[d]}`).join(" · ") : ""; // v939
   return h("div", { "data-fl": "calibration" },
     ruleBar,
     h("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 14 } },
@@ -14647,6 +14680,16 @@ function FlCalibration({ students, classes, tests }) {
     card("Lista de lucru · Citiri „de verificat”", "Citiri live vechi (dinainte de v815) cu acuratețe sub 70%, încă necorectate — aceeași stare ca în cazul Sara. Corecția se face din suprafața existentă: panoul 📖 Citiri al consolei profesorului sau cardul citirii din previzualizarea elevului (butonul „✏️ Corectează” de acolo). Aici nu se scrie nimic.", rd.worklist.length ? "warn" : "ok",
       rd.worklist.length ? h("div", null, rd.worklist.map(({ s, r }) => line(`⚠️ ${s.name} (${clsName(s.classId)}): ${r.at ? new Date(r.at).toLocaleDateString("ro-RO", { day: "numeric", month: "long", year: "numeric" }) : ""} · acuratețe ${r.acc}% · calificativ de sistem ${r.cal || "—"} · CEFR ${r.cefr || "—"}`))) : line("Nicio citire „de verificat” în filtrul curent.")),
     // v922-END read-section
+    // v939-BEGIN determ-section
+    h("div", { style: { fontSize: 17, fontWeight: 900, margin: "16px 0 2px" } }, "🧾 Determinări — fișele păstrate la decizie"),
+    h("div", { style: { fontSize: 12.5, color: "#8A86A8", marginBottom: 10 } }, `Ce a văzut aplicația în momentul deciziei, păstrat lângă decizie: propunerea mașinii la citiri, intermediatele estimatorului de vorbire, instantaneul dovezilor Aura · regula: `, RULE),
+    card("Citiri · propunerea mașinii, păstrată", "De la această versiune, fiecare citire live salvată (Great Books și definiții) păstrează propunerea inițială a mașinii (aiCefr/aiCal) și încrederea ASR (conf), lângă valorile finale alese de profesor. Δ e pe scara calificativelor de citire. Citirile self-serve își păstrau deja propunerea; cele vechi, fără fișă, nu intră aici.", det.read.pairs ? "ok" : "warn",
+      h("div", null, line(`Fișe păstrate: ${det.read.preserved} ${det.read.preserved === 1 ? "citire" : "citiri"} cu propunerea mașinii notată.`), det.read.pairs ? line(`Perechi propunere↔decizie: n=${det.read.pairs.n} · Δ mediu ${det.read.pairs.mean > 0 ? "+" : ""}${det.read.pairs.mean} puncte · |Δ| mediu ${det.read.pairs.abs} · acord exact ${det.read.pairs.exact}% · la ±1 punct ${det.read.pairs.near}%`) : gathering("nicio pereche completă încă — prima apare la prima citire live salvată cu această versiune (sau la o corecție peste o citire veche)."), det.read.pairs ? line(`Distribuția Δ: ${distTxt(det.read.pairs.dist)}`) : null, det.read.pending.length ? line(`Neconfirmate: ${det.read.pending.length} trimiteri self-serve în așteptarea aprobării.`) : null, det.read.unsafe.length ? line(`⚠️ Cu marcaj „de verificat" (unsafe): ${det.read.unsafe.length}.`) : null, det.read.noMeasure.length ? line(`⚠️ Fără măsurătoare (noMeasure): ${det.read.noMeasure.length}.`) : null)),
+    card("Vorbire · intermediatele estimatorului", "De la această versiune, intrarea pending păstrează intermediatele din spatele estimării (Guiraud, lungimea medie a propoziției, lovituri de conectori, ponderea cuvintelor lungi, încrederea ASR per răspuns), iar rezultatul aprobat le moștenește. Grupate pe versiunea algoritmului (alg).", Object.keys(det.spk.byAlg).length ? "ok" : "warn",
+      h("div", null, line(`Fișe păstrate: ${det.spk.preserved} ${det.spk.preserved === 1 ? "intrare" : "intrări"} de vorbire cu intermediate (est).`), Object.keys(det.spk.byAlg).length ? Object.keys(det.spk.byAlg).map((k) => line(`${k}: ${statTxt(det.spk.byAlg[k])} · Δ: ${distTxt(det.spk.byAlg[k].dist)}`)) : gathering("nicio pereche de vorbire încă — prima apare la primul test de vorbire cu estimare, salvat sau aprobat."), det.spk.pending.length ? line(`Neconfirmate: ${det.spk.pending.length} trimiteri în așteptarea aprobării.`) : null, det.spk.noEst ? line(`Fără estimare (eșantion prea scurt): ${det.spk.noEst}.`) : null)),
+    card("Aura · instantaneul dovezilor la decizie", "De la această versiune, fiecare decizie din panoul Niveluri AURA păstrează în jurnal instantaneul complet al dovezilor (snap: procentul și numărul de dovezi pe fiecare treaptă + dovezile pe surse), ca decizia să poată fi reconstruită exact. Grupate pe versiunea algoritmului (alg).", det.aura.withSnap ? "ok" : "warn",
+      h("div", null, line(`Decizii cu instantaneu: ${det.aura.withSnap} · decizii vechi, fără instantaneu: ${det.aura.legacy}.`), Object.keys(det.aura.byAlg).length ? Object.keys(det.aura.byAlg).map((k) => line(`${k}: ${statTxt(det.aura.byAlg[k])} · Δ: ${distTxt(det.aura.byAlg[k].dist)}`)) : gathering("nicio decizie cu instantaneu încă — prima apare la prima aprobare din panoul Niveluri AURA după această actualizare."), det.aura.alarms.length ? line(`🔴 Decizii cu Δ ≥ 2 sub nivelul aprobat anterior: ${det.aura.alarms.length} (vezi și lista de lucru P1).`) : null)),
+    // v939-END determ-section
     h("div", { style: { fontSize: 12, color: "#8A86A8", lineHeight: 1.55, marginTop: 4 } }, "Acest ecran măsoară cât de bine măsoară aplicația. Nu schimbă niciun nivel și nicio notă: deciziile rămân în panourile lor (Niveluri AURA, testul de vorbire), iar aici se vede doar dacă propunerile merită încrederea pe care o cer."));
 }
 
@@ -28699,14 +28742,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.915";
+const APP_VERSION="v2.916";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.915) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.916) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.915",iq:"packs/iq.js?v=2.915",ew:"packs/ew.js?v=2.915",errors:"packs/errors.js?v=2.915",readp:"packs/readp.js?v=2.915",tutor:"packs/tutor.js?v=2.915",dict:"packs/dict.js?v=2.915"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.916",iq:"packs/iq.js?v=2.916",ew:"packs/ew.js?v=2.916",errors:"packs/errors.js?v=2.916",readp:"packs/readp.js?v=2.916",tutor:"packs/tutor.js?v=2.916",dict:"packs/dict.js?v=2.916"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

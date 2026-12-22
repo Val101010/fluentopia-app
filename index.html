@@ -26911,7 +26911,7 @@ const FL_BOOKS_STEPS = [
   { id: "audio", label: "Audio" },
   { id: "aprobare", label: "Aprobare finală" }
 ];
-const FL_BOOKS_STAGES = { OPN: "Deschiderea unității", RDG: "Textul de citire", VOC: "Vocabular", RDC: "Întrebări pe text", DIC: "Dicționar Cambridge", DEF: "Definiții", GRM: "Gramatică", LIS: "Listening", DLG: "Dialog / Speaking", SNG: "Song / Poem", PHO: "Pronunție", THK: "Thinking time", EXR: "Exercițiu cronometrat", REV: "Revision" };
+const FL_BOOKS_STAGES = { CHR: "Personajele cărții", OPN: "Deschiderea unității", RDG: "Textul de citire", VOC: "Vocabular", RDC: "Întrebări pe text", DIC: "Dicționar Cambridge", DEF: "Definiții", GRM: "Gramatică", LIS: "Listening", DLG: "Dialog / Speaking", SNG: "Song / Poem", PHO: "Pronunție", THK: "Thinking time", EXR: "Exercițiu cronometrat", REV: "Revision" };
 const FL_BOOKS_CATALOG = [
   { level: 2, units: [
     { id: "FL2-U03", title: "Pirate Jack", versions: [
@@ -26924,7 +26924,8 @@ const FL_BOOKS_CATALOG = [
       { ver: "model-v4", kind: "docs", pages: [{ stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }] },
       { ver: "model-v5", kind: "docs", pages: [{ stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }] },
       { ver: "model-v6", kind: "docs", pages: [{ stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }] },
-      { ver: "model-v7", kind: "docs", pages: [{ stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }] }
+      { ver: "model-v7", kind: "docs", pages: [{ stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }] },
+      { ver: "model-v8", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }] }
     ] }
   ] }
 ];
@@ -27149,7 +27150,7 @@ function flDocClone(o) { try { return JSON.parse(JSON.stringify(o)); } catch (e)
 function flDocKey(code, ver) { const suf = String(ver || "").replace(/^model-/, ""); return "fluentopia-bookpage-" + code + "-" + suf; }
 function flDocPackMap() { try { return (typeof FL_BOOK_DOCS !== "undefined" && FL_BOOK_DOCS) ? FL_BOOK_DOCS : null; } catch (e) { return null; } }
 function flDocAssetList(unitId) { try { const m = (typeof FL_BOOK_ASSETS !== "undefined" && FL_BOOK_ASSETS) ? FL_BOOK_ASSETS : null; return (m && Array.isArray(m[unitId])) ? m[unitId] : []; } catch (e) { return []; } }
-function flDocFromPack(code, ver) { const m = flDocPackMap(); if (!m) return null; const src = (ver && m[ver] && m[ver][code]) ? m[ver][code] : m[code]; if (!src || !src.objects) return null; const d = flDocClone(src); if (!d) return null; if (ver) d.ver = ver; return d; }
+function flDocFromPack(code, ver) { const m = flDocPackMap(); if (!m) return null; let src = (ver && m[ver] && m[ver][code]) ? m[ver][code] : m[code]; if (!src && ver && !m[ver]) { const ks = Object.keys(m); for (let i = ks.length - 1; i >= 0 && !src; i--) { if (m[ks[i]] && m[ks[i]][code]) src = m[ks[i]][code]; } } if (!src || !src.objects) return null; const d = flDocClone(src); if (!d) return null; if (ver) d.ver = ver; return d; }
 function flDocParse(raw) { try { const d = typeof raw === "string" ? JSON.parse(raw) : raw; if (!d || typeof d !== "object" || Array.isArray(d)) return null; if (!Array.isArray(d.objects)) return null; const objs = []; for (const o of d.objects) { if (!o || typeof o !== "object" || !o.id || !o.type) return null; for (const k of ["x", "y", "w", "h", "z"]) if (typeof o[k] !== "number" || !isFinite(o[k])) return null; objs.push(o); } return { ...d, objects: objs }; } catch (e) { return null; } }
 function flDocSerialize(doc) { return JSON.stringify(doc); }
 function flDocCheckCaps(doc) { const errs = []; if (!doc || !Array.isArray(doc.objects)) return { ok: false, errs: ["documentul nu are obiecte"] }; if (doc.objects.length > FL_DOC_MAX_OBJECTS) errs.push("prea multe obiecte: " + doc.objects.length + " (maxim " + FL_DOC_MAX_OBJECTS + ")"); let bytes = 0; try { bytes = flDocSerialize(doc).length; } catch (e) { errs.push("documentul nu se poate serializa"); } if (bytes > FL_DOC_MAX_BYTES) errs.push("document prea mare: " + Math.round(bytes / 1024) + " KB (maxim " + Math.round(FL_DOC_MAX_BYTES / 1024) + " KB)"); const seen = {}; for (const o of doc.objects) { if (seen[o.id]) errs.push("id duplicat: " + o.id); seen[o.id] = 1; } return { ok: errs.length === 0, errs, bytes }; }
@@ -29302,14 +29303,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.924";
+const APP_VERSION="v2.925";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.924) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.925) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.924",iq:"packs/iq.js?v=2.924",ew:"packs/ew.js?v=2.924",errors:"packs/errors.js?v=2.924",readp:"packs/readp.js?v=2.924",tutor:"packs/tutor.js?v=2.924",dict:"packs/dict.js?v=2.924",bookdocs:"packs/bookdocs.js?v=2.924"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.925",iq:"packs/iq.js?v=2.925",ew:"packs/ew.js?v=2.925",errors:"packs/errors.js?v=2.925",readp:"packs/readp.js?v=2.925",tutor:"packs/tutor.js?v=2.925",dict:"packs/dict.js?v=2.925",bookdocs:"packs/bookdocs.js?v=2.925"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

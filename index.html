@@ -26961,7 +26961,7 @@ const FL_BOOKS_STEPS = [
   { id: "audio", label: "Audio" },
   { id: "aprobare", label: "Aprobare finală" }
 ];
-const FL_BOOKS_STAGES = { CHR: "Personajele cărții", OPN: "Deschiderea unității", RDG: "Textul de citire", VOC: "Vocabular", RDC: "Întrebări pe text", DIC: "Dicționar Cambridge", DEF: "Definiții", GRM: "Gramatică", LIS: "Listening", DLG: "Dialog / Speaking", SNG: "Song / Poem", PHO: "Pronunție", THK: "Thinking time", EXR: "Exercițiu cronometrat", REV: "Revision" };
+const FL_BOOKS_STAGES = { CHR: "Personajele cărții", OPN: "Deschiderea unității", RDG: "Textul de citire", VOC: "Vocabular", RDC: "Întrebări pe text", DIC: "Dicționar Cambridge", DEF: "Definiții", GRM: "Gramatică (Meaning/Form)", GR2: "Gramatică (Pronunciation)", LIS: "Listening", DLG: "Dialog / Speaking", SNG: "Song / Poem", PHO: "Pronunție", THK: "Thinking time", EXR: "Exercițiu cronometrat", REV: "Revision" };
 const FL_BOOKS_CATALOG = [
   { level: 2, units: [
     { id: "FL2-U03", title: "Pirate Jack", versions: [
@@ -26980,6 +26980,7 @@ const FL_BOOKS_CATALOG = [
       { ver: "model-v10", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "GMS" }] },
       { ver: "model-v11", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "GMS" }] },
       { ver: "model-v12", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "GMS" }] }
+      { ver: "model-v13", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "GR2" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "GMS" }] }
     ] }
   ] }
 ];
@@ -29385,14 +29386,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.937";
+const APP_VERSION="v2.938";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.937) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.938) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.937",iq:"packs/iq.js?v=2.937",ew:"packs/ew.js?v=2.937",errors:"packs/errors.js?v=2.937",readp:"packs/readp.js?v=2.937",tutor:"packs/tutor.js?v=2.937",dict:"packs/dict.js?v=2.937",bookdocs:"packs/bookdocs.js?v=2.937"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.938",iq:"packs/iq.js?v=2.938",ew:"packs/ew.js?v=2.938",errors:"packs/errors.js?v=2.938",readp:"packs/readp.js?v=2.938",tutor:"packs/tutor.js?v=2.938",dict:"packs/dict.js?v=2.938",bookdocs:"packs/bookdocs.js?v=2.938"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 
@@ -29794,7 +29795,7 @@ const FL_BOOK_GAMES = [
 const FL_BOOK_PAGES = ["CHR", "OPN", "RDG", "RDC", "VOC", "DIC", "DEF", "GRM", "LIS", "DLG", "SNG", "PHO", "THK", "EXR", "REV", "GMS"];
 const FL_BOOK_PRIMARY = {
   CHR: null, OPN: "hidden", RDG: "maze", RDC: "chase", VOC: "match",
-  DIC: "definition", DEF: "rebus", GRM: "hammer", LIS: "airplane",
+  DIC: "definition", DEF: "rebus", GRM: "hammer", GR2: "hammer", LIS: "airplane",
   DLG: "balloon", SNG: "wheel", PHO: "soundboats", THK: "sorting",
   EXR: "pacman", REV: "wordsearch", GMS: null
 };

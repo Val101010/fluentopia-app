@@ -8804,7 +8804,7 @@ function FlXmBanner({ student, classes, allStudents, onXm, isParentView, goTab }
   React.useEffect(() => { const t = setInterval(() => tick((v) => v + 1), 60000); return () => clearInterval(t); }, []);
   const ph = flXmPhase(); const X = flXm(student); const cls = flXmCls(student, classes); const santa = flSantaOf(cls); const inC = !!(santa && santa.pairs[student.id]);
   const due = ph === "morning" && (!X.eveGot || (santa && !X.got));
-  React.useEffect(() => { if (!due || isParentView) return; let k = "fl-xm-morning-" + student.id; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) {} const t = setTimeout(() => setMorning(true), 1200); return () => clearTimeout(t); }, [due]);
+  React.useEffect(() => { if (isParentView || ph !== "morning") return; const d = new Date(); const is25 = d.getFullYear() === 2026 && d.getMonth() === 11 && d.getDate() === 25; if (!due && !is25) return; let k = "fl-xm-auto25-" + student.id; try { if (localStorage.getItem("fl-xm-auto25-done-" + student.id)) return; } catch (e) {} const t = setTimeout(() => { try { localStorage.setItem(k, "1"); } catch (e) {} setMorning(true); }, 800); return () => clearTimeout(t); }, [due, ph]);
   if (isParentView || !ph) return null;
   const lockIn = flXmT("lock") - Date.now(); const hrs = Math.max(0, Math.floor(lockIn / 36e5)), mins = Math.max(0, Math.floor((lockIn % 36e5) / 6e4));
   const [ic, t, d, bg] = ph === "morning" ? (due ? ["🎁", "Moș Crăciun a trecut pe la tine!", "Atinge ca să vezi ce ți-a lăsat... și cadoul de la colegul tău Secret Santa.", "linear-gradient(90deg,#B91C1C,#15803D)"] : ["🏭", "Fabrica lui Moș Crăciun", "E deschisă până pe 10 ianuarie: gătește și construiește jucării.", "linear-gradient(90deg,#7C2D12,#14532D)"])
@@ -8826,7 +8826,7 @@ function FlXmBanner({ student, classes, allStudents, onXm, isParentView, goTab }
           h("div", { style: { fontSize: 13.5, color: "#BAE6FD", marginTop: 2 } }, env ? "Deschide-l ca să afli cui îi pregătești cadoul. Shh, nu spune nimănui! 🤫" : "Pune în sac puncte, abțibilduri, jucării, dulciuri și o scrisoare din suflet.")),
         h("span", { className: "flholo-bt", style: { position: "relative", fontWeight: 900, fontSize: 14, color: "#082F49", background: "linear-gradient(135deg,#67E8F9,#F0ABFC)", borderRadius: 999, padding: "8px 14px", boxShadow: "0 0 14px rgba(103,232,249,.7)", whiteSpace: "nowrap" } }, env ? "Deschide ➜" : "La sac ➜"))); }
   return h(React.Fragment, null, h("div", { "data-fl": "xm-banner", onClick: () => (ph === "morning" && due ? setMorning(true) : goTab && goTab()), style: { display: "flex", alignItems: "center", gap: 12, background: bg, borderRadius: 16, padding: "12px 16px", margin: "0 0 14px", color: "#fff", cursor: "pointer", boxShadow: "0 6px 20px rgba(0,0,0,.3)", border: due ? "2px solid #F5C542" : "none" } }, h("span", { style: { fontSize: 34 } }, ic), h("div", { style: { flex: 1, minWidth: 0 } }, h("div", { style: { fontWeight: 900, fontSize: 16 } }, t), h("div", { style: { fontSize: 13, opacity: 0.92 } }, d)), h("span", { style: { fontWeight: 900, fontSize: 20 } }, "➜")),
-    morning && h(FlXmMorning, { student, classes, allStudents, onXm, onClose: () => setMorning(false) }));
+    morning && h(FlXmMorning, { student, classes, allStudents, onXm, onClose: () => { try { localStorage.setItem("fl-xm-auto25-done-" + student.id, "1"); window.dispatchEvent(new Event("fl-xm-auto25-done")); } catch (e) {} setMorning(false); } }));
 }
 // ---------- 👨‍🏫 panoul profesorului ----------
 function FlXmTeacher({ students, classes, activeClassId, onSanta, onClose, onAwardKindness, onGo, initialClassId }) {
@@ -8948,6 +8948,7 @@ function FlWinter({ student, onWinter, isParentView }) {
   React.useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, []);
   const prizeDone = flWinterDone(student).length >= 24;
   React.useEffect(() => { if (!isParentView && prizeDone && !flWinterPrizeAwarded(student) && onWinter) onWinter("prize"); }, [prizeDone]);
+  React.useEffect(() => { if (isParentView) return; const d = new Date(); const is25 = d.getFullYear() === 2026 && d.getMonth() === 11 && d.getDate() === 25 && d.getHours() >= 6; if (!is25 || !flWinPhase().includes("craciun")) return; let k = "fl-win-auto25-" + student.id; const tryOpen = () => { try { if (localStorage.getItem(k)) return true; if (!localStorage.getItem("fl-xm-auto25-done-" + student.id)) return false; localStorage.setItem(k, "1"); } catch (e) {} setOpen("craciun"); return true; }; if (tryOpen()) return; const iv = setInterval(() => { if (tryOpen()) clearInterval(iv); }, 1000); const to = setTimeout(() => clearInterval(iv), 120000); return () => { clearInterval(iv); clearTimeout(to); }; }, []);
   if (isParentView) return null; const ph = flWinPhase(); if (!ph.length) return null;
   const w = (student.winter && student.winter.y === 2026) ? student.winter : {}; const first = flFirstName(student.name) || "";
   const cfg = { colinda: ["🔔", "Colinda în engleză", "Învață „We Wish You a Merry Christmas” și primești abțibildul „Colindă 2026”.", "linear-gradient(90deg,#4C1D95,#BE185D)", w.colinda], craciun: ["🎄", "E Crăciunul!", "Împodobește bradul și deschide cadoul de la Moș Crăciun.", "linear-gradient(90deg,#14532D,#1E3A8A)", w.craciun], revelion: ["🎆", "Revelion 2027!", "Lansează artificiile și alege ce îți propui pentru anul nou.", "linear-gradient(90deg,#1E1B4B,#6D28D9)", w.revelion] };
@@ -29547,14 +29548,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.967";
+const APP_VERSION="v2.968";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.967) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.968) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.967",iq:"packs/iq.js?v=2.967",ew:"packs/ew.js?v=2.967",errors:"packs/errors.js?v=2.967",readp:"packs/readp.js?v=2.967",tutor:"packs/tutor.js?v=2.967",dict:"packs/dict.js?v=2.967",bookdocs:"packs/bookdocs.js?v=2.967"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.968",iq:"packs/iq.js?v=2.968",ew:"packs/ew.js?v=2.968",errors:"packs/errors.js?v=2.968",readp:"packs/readp.js?v=2.968",tutor:"packs/tutor.js?v=2.968",dict:"packs/dict.js?v=2.968",bookdocs:"packs/bookdocs.js?v=2.968"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Fluentopia — Aplicație clase</title>
-<link rel="manifest" href="manifest.json" />
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin /><link rel="preconnect" href="https://www.gstatic.com" crossorigin /><link rel="manifest" href="manifest.json" />
 <link rel="icon" href="icon-192.png" />
 <link rel="apple-touch-icon" href="icon-192.png" />
 <meta name="theme-color" content="#0B0A14" />
@@ -58,7 +58,7 @@
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"><div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0E0B1A;color:#C7C2E6;font-family:Arial,sans-serif;font-size:18px;font-weight:700">Fluentopia se încarcă…</div></div>
 
 <script>
 (function(){var _w=null,_g=null;Object.defineProperty(window,"WHISTLE_SOUND_B64",{configurable:true,enumerable:true,get:function(){if(_w===null)_w="audio/whistle.mp3";return _w}});Object.defineProperty(window,"GAVEL_SOUND_B64",{configurable:true,enumerable:true,get:function(){if(_g===null)_g="audio/gavel.mp3";return _g}})})();
@@ -29547,14 +29547,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.964";
+const APP_VERSION="v2.965";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.964) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.965) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.964",iq:"packs/iq.js?v=2.964",ew:"packs/ew.js?v=2.964",errors:"packs/errors.js?v=2.964",readp:"packs/readp.js?v=2.964",tutor:"packs/tutor.js?v=2.964",dict:"packs/dict.js?v=2.964",bookdocs:"packs/bookdocs.js?v=2.964"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.965",iq:"packs/iq.js?v=2.965",ew:"packs/ew.js?v=2.965",errors:"packs/errors.js?v=2.965",readp:"packs/readp.js?v=2.965",tutor:"packs/tutor.js?v=2.965",dict:"packs/dict.js?v=2.965",bookdocs:"packs/bookdocs.js?v=2.965"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

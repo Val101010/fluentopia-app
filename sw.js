@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fluentopia-v83';
+const CACHE_NAME = 'fluentopia-v84';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -39,6 +39,8 @@ self.addEventListener('fetch', (event) => {
     }).catch(() => Response.error()));
     return;
   }
+  const immutable = /\?v=/.test(url.search) || /\/(packs|books|media|video)\//.test(url.pathname) || /\.(png|jpg|jpeg|webp|mp3|mp4|woff2)$/.test(url.pathname);
+  if (immutable) { event.respondWith(caches.open(CACHE_NAME).then((cache)=>cache.match(req).then((hit)=>hit||fetch(req).then((res)=>{if(res&&res.ok)cache.put(req,res.clone()).catch(()=>{});return res;})))); return; }
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(req).then((hit) => {

@@ -27370,6 +27370,7 @@ function FlBooks({ teacherName, onClose }) {
   const [audPlay, setAudPlay] = React.useState("");
   const [audSel, setAudSel] = React.useState("");
   const [audCmt, setAudCmt] = React.useState("");
+  const [audOpen, setAudOpen] = React.useState("");
   const audRef = React.useRef(null);
   const [docObj, setDocObj] = React.useState(null);
   const [docSrc, setDocSrc] = React.useState("");
@@ -27439,9 +27440,15 @@ function FlBooks({ teacherName, onClose }) {
           h("div", { style: { fontSize: 13, fontWeight: 800 } }, t.label),
           h("div", { style: { fontSize: 11, color: "#8A86A8" } }, unit.id + "-" + t.code + (st === "aprobat" ? " · ✓ aprobat" : st === "cerut-nou" ? " · ↻ cerut fișier nou" : " · neevaluat"))),
         h("button", { disabled: busy, onClick: () => setAudStatus(t, st === "aprobat" ? "" : "aprobat"), style: audBtn(st === "aprobat", "#4ADE80") }, "✓ Aprob"),
-        h("button", { disabled: busy, onClick: () => { setAudSel(t.code); setAudStatus(t, st === "cerut-nou" ? "" : "cerut-nou"); }, style: audBtn(st === "cerut-nou", "#F5C542") }, "↻ Cer audio nou"),
-        h("button", { onClick: () => setAudSel(t.code), title: "Lasă indicații pentru pista aceasta", style: audBtn(audSel === t.code, "#7DD3FC") }, "💬 Indicații")); })) : null,
-    h("div", { style: { marginTop: 10 } },
+        h("button", { disabled: busy, onClick: () => { setAudSel(t.code); setAudOpen(t.code); setAudStatus(t, st === "cerut-nou" ? "" : "cerut-nou"); }, style: audBtn(st === "cerut-nou", "#F5C542") }, "↻ Cer audio nou"),
+        h("button", { onClick: () => { setAudSel(t.code); setAudOpen(audOpen === t.code ? "" : t.code); }, title: "Lasă indicații pentru pista aceasta", style: audBtn(audOpen === t.code, "#7DD3FC") }, "💬 Indicații"),
+        audOpen === t.code ? h("div", { "data-fl": "books-audio-comment-inline", style: { flexBasis: "100%", marginTop: 4 } },
+          h("div", { style: { fontSize: 12, fontWeight: 800, color: "#E9E3FF", marginBottom: 5 } }, "💬 Indicații pentru pista " + t.code),
+          h("textarea", { value: audCmt, autoFocus: true, ref: (el) => { if (el && el.dataset.flScrolled !== t.code) { el.dataset.flScrolled = t.code; try { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); el.focus(); } catch (e) {} } }, onChange: (e) => setAudCmt(e.target.value), rows: 2, placeholder: "Ex.: mai rar la început; pronunția e greșită; voce de copil aici…", "data-fl": "books-audio-comment-box", style: { width: "100%", boxSizing: "border-box", background: "#0E0B1D", color: "#fff", border: "1px solid #7DD3FC", borderRadius: 10, padding: "9px 11px", fontSize: 13, resize: "vertical" } }),
+          h("div", { style: { display: "flex", justifyContent: "flex-end", gap: 7, marginTop: 7 } },
+            h("button", { onClick: () => setAudOpen(""), style: { padding: "8px 14px", borderRadius: 10, border: "1px solid #3B3468", background: "transparent", color: "#CFC9E8", fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "Închide"),
+            h("button", { disabled: !audCmt.trim() || busy, onClick: addAudComment, "data-fl": "books-audio-comment-add", style: { padding: "8px 16px", borderRadius: 10, border: "none", background: audCmt.trim() && !busy ? "#F5C542" : "#4A4370", color: audCmt.trim() && !busy ? "#23123F" : "#8A86A8", fontWeight: 900, fontSize: 13, cursor: audCmt.trim() && !busy ? "pointer" : "default" } }, "Salvează indicația"))) : null); })) : null,
+    audTracks.length ? null : h("div", { style: { marginTop: 10 } },
       h("div", { style: { fontSize: 12, fontWeight: 800, color: "#E9E3FF", marginBottom: 5 } }, "💬 Indicații pentru pista " + (audSel || (audTracks[0] && audTracks[0].code) || ("AUD-" + pageEntry.stage))),
       h("textarea", { value: audCmt, onChange: (e) => setAudCmt(e.target.value), rows: 2, placeholder: "Ex.: mai rar la început; pronunția lui „harbour” e greșită; voce de copil aici…", "data-fl": "books-audio-comment-box", style: { width: "100%", boxSizing: "border-box", background: "#0E0B1D", color: "#fff", border: "1px solid #3B3468", borderRadius: 10, padding: "9px 11px", fontSize: 13, resize: "vertical" } }),
       h("div", { style: { textAlign: "right", marginTop: 7 } }, h("button", { disabled: !audCmt.trim() || busy, onClick: addAudComment, "data-fl": "books-audio-comment-add", style: { padding: "8px 16px", borderRadius: 10, border: "none", background: audCmt.trim() && !busy ? "#F5C542" : "#4A4370", color: audCmt.trim() && !busy ? "#23123F" : "#8A86A8", fontWeight: 900, fontSize: 13, cursor: audCmt.trim() && !busy ? "pointer" : "default" } }, "Salvează indicația"))));
@@ -29742,7 +29749,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.974";
+const APP_VERSION="v2.975";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

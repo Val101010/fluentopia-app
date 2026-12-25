@@ -9570,7 +9570,7 @@ function FlDigBrain({students,classes}){
       pts.push({x,y,z,k:best,r:1.5+rnd()*2.1})};
     // Two cerebral hemispheres: separate ellipsoids, longitudinal fissure between,
     // frontal lobe forward (+z), occipital back, flattened underside, gyri folds.
-    for(let i=0;i<3400;i++){const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
+    for(let i=0;i<6500;i++){const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
       let lx=r*Math.cos(th)*0.52,y=u*0.62,z=r*Math.sin(th)*0.95;
       const gyrus=1+0.055*Math.sin(11*lx+8*y+3*side)*Math.sin(9*z+6*lx)+0.03*Math.sin(17*z+13*y);
       lx*=gyrus;y*=gyrus;z*=gyrus;
@@ -9578,16 +9578,17 @@ function FlDigBrain({students,classes}){
       const x=side*(0.14+Math.abs(lx)); // fissure gap at midline
       addPt(x,y+0.12,z);}
     // Cerebellum: two small lobes under occipital, fine stripes.
-    for(let i=0;i<520;i++){const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
+    for(let i=0;i<900;i++){const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
       let x=side*(0.1+Math.abs(r*Math.cos(th)*0.34)),y=-0.62+u*0.2+0.015*Math.sin(40*u),z=-0.62+r*Math.sin(th)*0.3;
       addPt(x,y,z);}
     // Brainstem.
-    for(let i=0;i<130;i++){const a=rnd()*Math.PI*2,rr=rnd()*0.09;addPt(Math.cos(a)*rr,-0.62-rnd()*0.42,-0.28+Math.sin(a)*rr);}
+    for(let i=0;i<200;i++){const a=rnd()*Math.PI*2,rr=rnd()*0.09;addPt(Math.cos(a)*rr,-0.62-rnd()*0.42,-0.28+Math.sin(a)*rr);}
     const draw=()=>{if(!alive)return;const R=rotRef.current;if(!R.drag)R.y+=0.004;
       const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
       const cx=Math.cos(R.x),sx=Math.sin(R.x),cy=Math.cos(R.y),sy=Math.sin(R.y);
+      const S=Math.min(W,H)*0.45; // v986: brain fills the panel (was tiny at fixed scale)
       const proj=pts.map(p=>{let x=p.x*cy+p.z*sy,z=-p.x*sy+p.z*cy,y=p.y*cx-z*sx;z=p.y*sx+z*cx;
-        const sc=150/(2.6-z);return{x:W/2+x*sc*1.15,y:H/2-y*sc*1.15,z,r:p.r*sc/90,k:p.k}}).sort((a,b)=>a.z-b.z);
+        const persp=4/(4-z);return{x:W/2+x*S*persp,y:H/2-(y+0.1)*S*persp,z,r:p.r*S/215*persp,k:p.k}}).sort((a,b)=>a.z-b.z);
       proj.forEach(p=>{ctx.globalAlpha=0.35+0.65*((p.z+1.2)/2.4);ctx.fillStyle=flBrainColor(stats[p.k].score);
         if(sel&&sel!==p.k)ctx.globalAlpha*=0.25;
         ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0.7,p.r),0,7);ctx.fill()});
@@ -9604,7 +9605,7 @@ function FlDigBrain({students,classes}){
         h("option",{value:"all"},"Toate clasele"),realClasses.map(c=>h("option",{key:c.id,value:c.id},c.name))),
       h("select",{value:pupilId,onChange:e=>setPupilId(e.target.value),style:selStyle},
         h("option",{value:"all"},"Toți elevii"),pupils.map(st=>h("option",{key:st.id,value:st.id},st.name)))),
-    h("canvas",{ref:canvasRef,width:640,height:420,style:{width:"100%",maxWidth:640,height:"auto",display:"block",margin:"0 auto",cursor:"grab",touchAction:"none"},
+    h("canvas",{ref:canvasRef,width:1240,height:760,style:{width:"100%",maxWidth:"100%",height:"auto",display:"block",margin:"0 auto",cursor:"grab",touchAction:"none",background:"radial-gradient(ellipse at center,#1B1533 0%,#141026 72%)",borderRadius:14},
       onPointerDown:e=>{rotRef.current.drag=true;rotRef.current.lx=e.clientX;rotRef.current.ly=e.clientY},
       onPointerMove:e=>{const R=rotRef.current;if(!R.drag)return;R.y+=(e.clientX-R.lx)*0.01;R.x+=(e.clientY-R.ly)*0.01;R.lx=e.clientX;R.ly=e.clientY},
       onPointerUp:()=>{rotRef.current.drag=false},onPointerLeave:()=>{rotRef.current.drag=false}}),
@@ -29546,14 +29547,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.962";
+const APP_VERSION="v2.963";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
-// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.962) care declara globalii
+// Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.963) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.962",iq:"packs/iq.js?v=2.962",ew:"packs/ew.js?v=2.962",errors:"packs/errors.js?v=2.962",readp:"packs/readp.js?v=2.962",tutor:"packs/tutor.js?v=2.962",dict:"packs/dict.js?v=2.962",bookdocs:"packs/bookdocs.js?v=2.962"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.963",iq:"packs/iq.js?v=2.963",ew:"packs/ew.js?v=2.963",errors:"packs/errors.js?v=2.963",readp:"packs/readp.js?v=2.963",tutor:"packs/tutor.js?v=2.963",dict:"packs/dict.js?v=2.963",bookdocs:"packs/bookdocs.js?v=2.963"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

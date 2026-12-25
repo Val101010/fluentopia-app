@@ -27257,7 +27257,8 @@ const FL_BOOKS_CATALOG = [
       { ver: "model-v14", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "GR2" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "GMS" }] },
       { ver: "model-v15", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "GR2" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "GMS" }] },
       { ver: "model-v16", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "GR2" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "GMS" }] },
-      { ver: "model-v17", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "GR2" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "HID" }, { stage: "GMS" }] }
+      { ver: "model-v17", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "GR2" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "HID" }, { stage: "GMS" }] },
+      { ver: "model-v18", kind: "docs", pages: [{ stage: "CHR" }, { stage: "OPN" }, { stage: "RDG" }, { stage: "RDC" }, { stage: "VOC" }, { stage: "DIC" }, { stage: "DEF" }, { stage: "GRM" }, { stage: "GR2" }, { stage: "LIS" }, { stage: "DLG" }, { stage: "SNG" }, { stage: "PHO" }, { stage: "THK" }, { stage: "EXR" }, { stage: "REV" }, { stage: "HID" }, { stage: "GMS" }] }
     ] }
   ] }
 ];
@@ -27306,6 +27307,13 @@ function flBooksSetAudio(state, unitId, code, track, status, now) {
   u.pages[code] = pg; st.units[unitId] = u;
   return flBooksWithLog(st, unitId, { at: now, kind: "audio", page: code, text: code + " 🎧 " + track + ": " + (status === "aprobat" ? "audio aprobat" : status === "cerut-nou" ? "cerut fișier audio nou" : "decizie audio retrasă") });
 }
+// v1000 / model-v18: cererile de audio nou făcute pe model-v17 (revizuirea
+// din 25 dec 2026) au fost adresate prin regenerarea lentă a pistelor.
+// Pe model-v18 ele se arată ca „refăcut lent — de ascultat”, nu ca cereri
+// deschise; comentariile v17 rămân vizibile doar pe v17 (adresate).
+// O cerere nouă pe v18 are timestamp după prag și se arată normal.
+const FL_BOOKS_V18_AUDIO_CUTOFF = "2026-12-25T09:00:00.000Z";
+function flBooksAudioStatusForVer(rec, ver, track) { const a = (rec && rec.audio && rec.audio[track]) || null; if (!a || !a.status) return ""; if (ver === "model-v18" && a.status === "cerut-nou" && String(a.at || "") <= FL_BOOKS_V18_AUDIO_CUTOFF) return "refacut"; return a.status; }
 function flBooksImg(unitId, ver, file) { return "books/" + String(unitId).toLowerCase() + "/" + ver + "/" + file; }
 function flBooksPageCode(unitId, stage) { return unitId + "-" + stage; }
 function flBooksEmptyState() { return { v: 1, units: {} }; }
@@ -27428,17 +27436,17 @@ function FlBooks({ teacherName, onClose }) {
   const smallBtn = { padding: "5px 10px", borderRadius: 8, border: "1px solid #3B3468", background: "#221D3A", color: "#E9E3FF", fontWeight: 800, fontSize: 12, cursor: "pointer" };
 
   const audBtn = (on, col) => ({ padding: "5px 10px", borderRadius: 999, border: "1px solid " + (on ? col : "#3B3468"), background: on ? col : "transparent", color: on ? "#151225" : "#E9E3FF", fontWeight: 900, fontSize: 11.5, cursor: "pointer" });
-  const audDone = audTracks.filter((t) => audState[t.code] && audState[t.code].status === "aprobat").length;
-  const audReq = audTracks.filter((t) => audState[t.code] && audState[t.code].status === "cerut-nou").length;
+  const audDone = audTracks.filter((t) => flBooksAudioStatusForVer(pageRec, verRec.ver, t.code) === "aprobat").length;
+  const audReq = audTracks.filter((t) => flBooksAudioStatusForVer(pageRec, verRec.ver, t.code) === "cerut-nou").length; const audRefCount = audTracks.filter((t) => flBooksAudioStatusForVer(pageRec, verRec.ver, t.code) === "refacut").length;
   const audioPanel = h("div", { "data-fl": "books-audio-panel", style: { background: "#1B1730", border: "1px solid #2E2850", borderRadius: 12, padding: 12, marginTop: 14 } },
     h("div", { style: { fontWeight: 900, fontSize: 14.5, marginBottom: 2 } }, "🎧 Audio — " + pageCode),
-    h("div", { style: { fontSize: 12, color: "#A9A5C4", marginBottom: 10 } }, audTracks.length ? "Pistele paginii acesteia, la locul lor: apăsați ▶, ascultați, apoi aprobați sau cereți un fișier audio nou și lăsați indicații. Draft Piper, voce britanică — nu e înregistrare finală. Aprobate " + audDone + "/" + audTracks.length + (audReq ? " · cerute din nou " + audReq : "") + "." : "Pagina aceasta nu are încă pistă audio. Puteți cere una nouă și lăsa indicații mai jos."),
+    h("div", { style: { fontSize: 12, color: "#A9A5C4", marginBottom: 10 } }, audTracks.length ? "Pistele paginii acesteia, la locul lor: apăsați ▶, ascultați, apoi aprobați sau cereți un fișier audio nou și lăsați indicații. Draft Piper, voce britanică — nu e înregistrare finală. Aprobate " + audDone + "/" + audTracks.length + (audReq ? " · cerute din nou " + audReq : "") + (audRefCount ? " · refăcute lent după indicațiile v17: " + audRef + ", de ascultat și aprobat" : "") + "." : "Pagina aceasta nu are încă pistă audio. Puteți cere una nouă și lăsa indicații mai jos."),
     audTracks.length ? h("div", { style: { display: "flex", flexDirection: "column", gap: 7 } },
-      audTracks.map((t) => { const st = (audState[t.code] && audState[t.code].status) || ""; const playing = audPlay === t.code; return h("div", { key: t.code, "data-fl": "books-audio-track", style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: audSel === t.code ? "#221D3A" : "#151225", border: "1px solid " + (st === "aprobat" ? "#2F6B45" : st === "cerut-nou" ? "#7A4A21" : "#2E2850"), borderRadius: 10, padding: "7px 10px" } },
+      audTracks.map((t) => { const st = flBooksAudioStatusForVer(pageRec, verRec.ver, t.code); const playing = audPlay === t.code; return h("div", { key: t.code, "data-fl": "books-audio-track", style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: audSel === t.code ? "#221D3A" : "#151225", border: "1px solid " + (st === "aprobat" ? "#2F6B45" : st === "cerut-nou" ? "#7A4A21" : "#2E2850"), borderRadius: 10, padding: "7px 10px" } },
         h("button", { onClick: () => toggleAud(t), title: playing ? "Oprește" : "Ascultă pista", style: { width: 36, height: 36, borderRadius: "50%", border: "none", background: playing ? "#F87171" : "#F5C542", color: "#23123F", fontWeight: 900, fontSize: 15, cursor: "pointer", flexShrink: 0 } }, playing ? "⏸" : "▶"),
         h("div", { style: { flex: 1, minWidth: 150 } },
           h("div", { style: { fontSize: 13, fontWeight: 800 } }, t.label),
-          h("div", { style: { fontSize: 11, color: "#8A86A8" } }, unit.id + "-" + t.code + (st === "aprobat" ? " · ✓ aprobat" : st === "cerut-nou" ? " · ↻ cerut fișier nou" : " · neevaluat"))),
+          h("div", { style: { fontSize: 11, color: "#8A86A8" } }, unit.id + "-" + t.code + (st === "aprobat" ? " · ✓ aprobat" : st === "cerut-nou" ? " · ↻ cerut fișier nou" : st === "refacut" ? " · 🎧 refăcut lent după indicațiile v17 — ascultați și aprobați sau cereți din nou" : " · neevaluat"))),
         h("button", { disabled: busy, onClick: () => setAudStatus(t, st === "aprobat" ? "" : "aprobat"), style: audBtn(st === "aprobat", "#4ADE80") }, "✓ Aprob"),
         h("button", { disabled: busy, onClick: () => { setAudSel(t.code); setAudOpen(t.code); setAudStatus(t, st === "cerut-nou" ? "" : "cerut-nou"); }, style: audBtn(st === "cerut-nou", "#F5C542") }, "↻ Cer audio nou"),
         h("button", { onClick: () => { setAudSel(t.code); setAudOpen(audOpen === t.code ? "" : t.code); }, title: "Lasă indicații pentru pista aceasta", style: audBtn(audOpen === t.code, "#7DD3FC") }, "💬 Indicații"),
@@ -29753,14 +29761,14 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.976";
+const APP_VERSION="v2.977";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
 // lor (punctele de deschidere asteapta promisiunea inainte sa deschida suprafata).
 // La esec suprafata NU se deschide (ramane starea anterioara) si eroarea se scrie in
 // jurnalul existent, prin flReportCrash (fluentopia_login_events, tip "crash").
-const FL_PACK_URLS={guides:"packs/guides.js?v=2.972",iq:"packs/iq.js?v=2.972",ew:"packs/ew.js?v=2.972",errors:"packs/errors.js?v=2.972",readp:"packs/readp.js?v=2.972",tutor:"packs/tutor.js?v=2.972",dict:"packs/dict.js?v=2.972",bookdocs:"packs/bookdocs.js?v=2.972"};
+const FL_PACK_URLS={guides:"packs/guides.js?v=2.972",iq:"packs/iq.js?v=2.972",ew:"packs/ew.js?v=2.972",errors:"packs/errors.js?v=2.972",readp:"packs/readp.js?v=2.972",tutor:"packs/tutor.js?v=2.972",dict:"packs/dict.js?v=2.972",bookdocs:"packs/bookdocs.js?v=2.977"};
 const __flPackPromises={};
 function flLoadPack(name){const url=FL_PACK_URLS[name];if(!url)return Promise.resolve(false);if(__flPackPromises[name])return __flPackPromises[name];__flPackPromises[name]=new Promise((resolve)=>{try{const sc=document.createElement("script");sc.src=url;sc.async=true;sc.onload=()=>resolve(true);sc.onerror=()=>{delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(new Error("Nu s-a putut incarca pachetul de date: "+name),"pack:"+name)}catch(e){}resolve(false)};(document.head||document.documentElement).appendChild(sc)}catch(e){delete __flPackPromises[name];try{if(typeof flReportCrash==="function")flReportCrash(e,"pack:"+name)}catch(x){}resolve(false)}});return __flPackPromises[name]}const PARENT_MINING_DAILY_BONUS=20;const FL_ART_AUTO=["metoda-aura-scala-fluentopia","treptele-scalei-fluentopia","calificative-inca-nu"];function flMergeArticles(list){try{const have=new Set((list||[]).map(a=>a&&a.id));return[...(list||[]),...PARENT_ARTICLES.filter(a=>FL_ART_AUTO.includes(a.id)&&!have.has(a.id))]}catch(e){return list}}const PARENT_ARTICLES=[{id:"educatie-online-avantaje",title:"De ce funcționează educația online pentru copii",titleEn:"Why Online Education Works for Children",excerpt:"Flexibilitate, atenție individuală și un mediu fără presiunea grupului — ce spune experiența despre orele online.",excerptEn:"Flexibility, individual attention, and a lower-pressure environment — what the evidence says about online lessons.",readMinutes:4,rewardType:"points",rewardPoints:20,body:`Mulți părinți se întreabă, pe bună dreptate, dacă o oră de engleză ținută pe ecran poate fi la fel de eficientă ca una „față în față”. Experiența ultimilor ani — atât din cercetarea în educație, cât și din practica de zi cu zi — arată că răspunsul e da, cu condiția ca ora să fie bine structurată și profesorul să fie pregătit specific pentru predarea online, nu doar să mute o lecție clasică în fața camerei.
 

@@ -10346,7 +10346,9 @@ function ytEmbed(url) {
   return `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0${t ? `&start=${t}` : ""}`;
 }
 function sayRo(text, rate) { try { const u = new SpeechSynthesisUtterance(text); u.lang = "ro-RO"; u.rate = rate || 0.9; const v = (typeof flBestVoice === "function" && flBestVoice("ro")) || speechSynthesis.getVoices().find((x) => /^ro/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
-function sayGB(text, rate) { try { const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; u.rate = rate || 0.9; const v = (typeof flBestVoice === "function" && flBestVoice("en-gb")) || speechSynthesis.getVoices().find((x) => /en-GB/i.test(x.lang)) || speechSynthesis.getVoices().find((x) => /^en/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+function flVoiceFile(text){try{var t=String(text||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");if(/^[a-z]$/.test(t))return "voice/letter-"+t+".mp3";if(t)return "voice/word-"+t+".mp3"}catch(e){}return null}
+function sayGB(text, rate) { try { var vf=flVoiceFile(text); if(vf){var a=new Audio(vf);a.playbackRate=rate&&rate<0.8?0.75:1;a.play().catch(function(){flSayGBFallback(text,rate)});return} } catch(e){} flSayGBFallback(text,rate); }
+function flSayGBFallback(text, rate) { try { const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; u.rate = rate || 0.9; const v = (typeof flBestVoice === "function" && flBestVoice("en-gb")) || speechSynthesis.getVoices().find((x) => /en-GB/i.test(x.lang)) || speechSynthesis.getVoices().find((x) => /^en/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
 function dictScore(target, typed) {
   const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).filter(Boolean);
   const a = norm(target), b = norm(typed); if (!a.length) return 0;
@@ -30231,7 +30233,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v2.998";
+const APP_VERSION="v2.999";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

@@ -27850,6 +27850,140 @@ function flBooksClearReviewReady(state, unitId, ver, now) { const prev = flBooks
 // eșuează, nu se salvează nimic și profesorul vede mesajul onest.
 async function flBooksLoadState() { const got = await storageGetStrict(FL_BOOKS_KEY); if (!got.ok) return { ok: false, state: flBooksEmptyState() }; return { ok: true, state: flBooksParse(got.value) }; }
 async function flBooksSaveState(mutator) { const got = await storageGetStrict(FL_BOOKS_KEY); if (!got.ok) { try { if (window.flNote) flNote("Nu am putut citi datele cărților de pe server, așa că nu am salvat nimic."); } catch (e) {} return null; } const cur = flBooksParse(got.value); const next = mutator(cur); if (!next || next === cur) return cur; const ok = await storageSet(FL_BOOKS_KEY, JSON.stringify(next)); if (!ok) { try { if (window.flNote) flNote("Salvarea cărților nu a ajuns pe server. Încearcă din nou."); } catch (e) {} return null; } return next; }
+// v1031: SABLON (Framework) — 2 sabloane per aptitudine, aprobat de Mr Vale
+// 28 dec 2026 (principiul + LIS-FRM02). Sablonul e contractul paginii: scop,
+// anatomie, distractori reali, ICQ/CCQ (Teacher's Book), audio din pagina,
+// arta cu inventar, geaman digital diferentiat, cheie rezolvata la scriere.
+// Rotatie: niciodata acelasi FRM doua unitati la rand la aceeasi aptitudine.
+// HID ramane FRM01 mereu; GMS urmeaza sablonul paginii-mama; CHR front-of-book.
+const FL_SABLON = [
+  { stage: "OPN", frm01: "Poster + cuvinte bold + text", frm02: "Harta misterioasă: 3 detalii ascunse, elevul prezice povestea", proof: "predicție, nu recunoaștere", when: "unitate cu loc nou de descoperit" },
+  { stage: "RDG", frm01: "Poveste + întrebări (RDC)", frm02: "Scrisoare / jurnal al personajului + timeline de ordonat", proof: "secvență și voce narativă", when: "poveste cu pași clari în timp" },
+  { stage: "VOC", frm01: "14 cuvinte, stripuri, tap-a-word", frm02: "Scenă etichetată: cuvintele se pun pe imagine", proof: "plasare în context", when: "cuvinte vizibile într-o singură scenă" },
+  { stage: "DIC", frm01: "12 cuvinte + definiții", frm02: "Dicționarul meu ilustrat: elevul desenează/scrie exemplul lui", proof: "personalizare", when: "cuvinte din viața elevului" },
+  { stage: "DEF", frm01: "A–N ↔ 1–14 amestecat", frm02: "Ghicește cuvântul: definiție citită, 3 candidați, unul e capcană", proof: "ascultare + eliminare motivată", when: "definiții ușor de confundat" },
+  { stage: "GRM", frm01: "Meaning+Form, apoi Pronunciation (GR2)", frm02: "Detectiv de greșeli: o greșeală per propoziție, elevul o repară", proof: "noticing, nu completare", when: "structură deja întâlnită în poveste" },
+  { stage: "LIS", frm01: "Tick / circle / tick two (maxim 5 din 8 auzite, 3 distractori)", frm02: "LIS-FRM02 tip Cambridge: linii nume→persoană + nume în casete + detective", proof: "identificare spațială, producere", when: "scenă cu personaje în poziții clare", model: true },
+  { stage: "DLG", frm01: "Bule de dialog + pauze de repetare", frm02: "Role-play cu alegere: elevul alege replica, dialogul se ramifică", proof: "decizie în conversație", when: "situație cu alegeri reale" },
+  { stage: "SNG", frm01: "Cântec cântat + karaoke cu voce ghid estompată", frm02: "Cântec cu vers lipsă: cuvinte de completat la ascultare", proof: "listening în cântec", when: "refren cu cuvintele unității" },
+  { stage: "PHO", frm01: "Sound Boats, bărci de sunete", frm02: "Trenul sunetelor: vagoane = sunete, elevul construiește cuvântul", proof: "sinteză fonemică", when: "sunete care se combină în cuvinte" },
+  { stage: "THK", frm01: "Puzzle-uri logice", frm02: "Misiune de logică în poveste: puzzle-ul deblochează scena", proof: "raționament cu miză narativă", when: "povestea are o ușă de deschis" },
+  { stage: "EXR", frm01: "5-Minute Challenge", frm02: "Ștafeta cronometrată: runde scurte, scorul bate recordul propriu", proof: "fluency, auto-competiție", when: "revizie rapidă de vocabular" },
+  { stage: "REV", frm01: "Show What You Know", frm02: "Harta comorii unității: stații = aptitudini, mini-sarcină fiecare", proof: "revizie ca parcurs", when: "unitate cu arc narativ puternic" },
+  { stage: "HID", frm01: "Pagină creion B&W, 15 obiecte ascunse (fiecare unitate)", frm02: "Rămâne FRM01 mereu (regula lui Mr Vale); variază doar scena", proof: "căutare vizuală + vocabular", when: "mereu, penultima pagină", fixed: true },
+  { stage: "GMS", frm01: "Game Time QR, jocuri în ordinea exercițiilor", frm02: "Jocurile urmează șablonul paginii-mamă", proof: "exersare digitală diferențiată", when: "mereu, ultima pagină", fixed: true }
+];
+function flSablonRotation(stage, unitNo) {
+  if (stage === "HID") return "01";
+  if (stage === "GMS") return "—";
+  return unitNo % 2 === 1 ? "01" : "02";
+}
+// LIS-FRM02 pagina-model (originala Fluentopia; formatul de sarcina e generic
+// de examen, scena/personajele/scriptul sunt ale noastre). 6 personaje-tinta
+// identificabile prin pozitie + actiune, 2 nume-distractor (Irina, Alesia —
+// magie, nu apar in audio). Exemplul Ema e deja trasat.
+const FL_LIS_FRM02 = {
+  title: "At the Island Market",
+  people: [
+    { id: "ema", name: "Ema", x: 18, y: 62, color: "#F472B6", clue: "the girl with the red bag, next to the fountain", example: true },
+    { id: "pip", name: "Pip", x: 38, y: 38, color: "#38BDF8", clue: "the boy on the bridge, with a kite" },
+    { id: "billy", name: "Billy", x: 58, y: 58, color: "#F59E0B", clue: "the baker behind the bread stall" },
+    { id: "jack", name: "Captain Jack", x: 82, y: 34, color: "#64748B", clue: "the captain next to the lighthouse" },
+    { id: "pat", name: "Pat", x: 70, y: 72, color: "#22C55E", clue: "the parrot on top of the tower" },
+    { id: "buddy", name: "Aura Buddy", x: 30, y: 82, color: "#A78BFA", clue: "the fluffy friend under the market umbrella" }
+  ],
+  distractors: ["Irina", "Alesia"],
+  script: [
+    ["Sunny", "Look at the market! Ema is next to the fountain. She has a red bag."],
+    ["Echo", "I can see Pip on the bridge. He has a kite."],
+    ["Sunny", "Billy is behind the bread stall. Mmm, fresh bread!"],
+    ["Echo", "Captain Jack is next to the lighthouse. He is not on the boat today."],
+    ["Sunny", "Pat is on top of the tower. Listen — Pat can talk!"],
+    ["Echo", "And Aura Buddy is under the market umbrella. Not in the sun — under the umbrella."]
+  ],
+  detective: [
+    { q: "Who is NOT in the picture?", a: "Irina and Alesia (the two extra names). The audio never says them." },
+    { q: "Is Captain Jack on the boat?", a: "No. He is next to the lighthouse — the audio says “not on the boat today”." }
+  ],
+  icq: ["Do you draw lines or write first?", "How many names are extra?"],
+  ccq: ["Is the boat in the audio, or is it a trick?", "Can Pat talk, or is Pat quiet?"]
+};
+function FlSablon() {
+  const h = React.createElement;
+  const [selName, setSelName] = React.useState("");
+  const [matched, setMatched] = React.useState({ ema: true });
+  const [note, setNote] = React.useState("Exemplul e trasat: Ema. Alege un nume, apoi atinge persoana din scenă.");
+  const [showKey, setShowKey] = React.useState(false);
+  const names = ["Pip", "Captain Jack", "Ema", "Aura Buddy", "Irina", "Billy", "Alesia", "Pat"];
+  const tapPerson = (p) => {
+    if (!selName) { setNote("Mai întâi alege un nume din listă."); return; }
+    if (FL_LIS_FRM02.distractors.includes(selName)) { setNote("„" + selName + "” e nume-distractor: nu apare în audio. Bravo dacă l-ai prins!"); return; }
+    if (p.name === selName) { setMatched((m) => ({ ...m, [p.id]: true })); setNote("✓ " + p.name + " — " + p.clue + "."); setSelName(""); }
+    else setNote("Nu e " + selName + ". Ascultă din nou indiciul: poziție + acțiune.");
+  };
+  const done = FL_LIS_FRM02.people.filter((p) => matched[p.id]).length;
+  const card = { background: "#1B1730", border: "1px solid #2E2850", borderRadius: 12, padding: 12 };
+  return h("div", { "data-fl": "books-sablon" },
+    h("div", { style: { fontWeight: 900, fontSize: 17, marginBottom: 4 } }, "🧩 ȘABLON (Framework) — 2 șabloane per aptitudine"),
+    h("div", { style: { fontSize: 12.5, color: "#A9A5C4", lineHeight: 1.55, marginBottom: 12 } },
+      "Șablonul e contractul complet al paginii: scop de evaluare, anatomia exercițiilor, distractori reali, ICQ/CCQ doar în Teacher's Book, audio scris din pagină cu vocile canon, artă cu inventar imagine↔text, geamăn digital diferențiat abc/simple/standard și cheie rezolvată la scriere. ",
+      h("b", { style: { color: "#F5C542" } }, "Rotația: niciodată același FRM două unități la rând la aceeași aptitudine"),
+      " — așa jonglăm cu activitățile și cartea nu devine boring. Comentariile pe un șablon sunt reguli generale: se aplică peste tot unde e folosit."),
+    h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(270px,1fr))", gap: 10, marginBottom: 16 } },
+      FL_SABLON.map((s) => h("div", { key: s.stage, style: { ...card, border: s.model ? "2px solid #F5C542" : card.border } },
+        h("div", { style: { fontWeight: 900, fontSize: 13.5, marginBottom: 6 } }, s.stage + " · " + (FL_BOOKS_STAGES[s.stage] || s.stage) + (s.model ? " ⭐ pagină-model mai jos" : "")),
+        h("div", { style: { fontSize: 12, lineHeight: 1.5, color: "#E9E3FF" } }, h("b", null, s.stage + "-FRM01: "), s.frm01),
+        h("div", { style: { fontSize: 12, lineHeight: 1.5, color: "#E9E3FF", marginTop: 4 } }, h("b", { style: { color: "#7DD3FC" } }, s.stage + "-FRM02: "), s.frm02),
+        h("div", { style: { fontSize: 11.5, color: "#A9A5C4", marginTop: 6, lineHeight: 1.5 } }, "Dovada: " + s.proof + " · Când: " + s.when)))),
+    h("div", { style: { ...card, marginBottom: 16, overflowX: "auto" } },
+      h("div", { style: { fontWeight: 900, fontSize: 14, marginBottom: 4 } }, "Matricea de rotație U01–U12"),
+      h("div", { style: { fontSize: 11.5, color: "#A9A5C4", marginBottom: 8 } }, "01 = FRM01 (aprobat azi) · 02 = FRM02 (dovadă nouă). U01 și U03 sunt FRM01; FRM02 intră prima dată la U02/U04. HID rămâne 01 mereu; GMS urmează pagina-mamă."),
+      h("table", { style: { borderCollapse: "collapse", fontSize: 11.5 } },
+        h("tbody", null,
+          h("tr", null, h("td", { style: { padding: "3px 8px", fontWeight: 900 } }, ""), [1,2,3,4,5,6,7,8,9,10,11,12].map((u) => h("td", { key: u, style: { padding: "3px 7px", fontWeight: 900, color: "#8A86A8", textAlign: "center" } }, "U" + String(u).padStart(2, "0")))),
+          FL_SABLON.map((s) => h("tr", { key: s.stage },
+            h("td", { style: { padding: "3px 8px", fontWeight: 900 } }, s.stage),
+            [1,2,3,4,5,6,7,8,9,10,11,12].map((u) => { const r = flSablonRotation(s.stage, u); return h("td", { key: u, style: { padding: "3px 7px", textAlign: "center", borderRadius: 6, background: r === "02" ? "rgba(125,211,252,0.16)" : "transparent", color: r === "02" ? "#7DD3FC" : "#CFC9E8", fontWeight: r === "02" ? 900 : 600 } }, r); })))))),
+    h("div", { "data-fl": "lis-frm02-model", style: { background: "#FFF8E7", color: "#23123F", borderRadius: 16, padding: 18, marginBottom: 12 } },
+      h("div", { style: { display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 } },
+        h("span", { style: { background: "#0284C7", color: "#fff", borderRadius: 999, padding: "4px 14px", fontWeight: 900, fontSize: 12.5 } }, "LISTENING · LIS-FRM02"),
+        h("span", { style: { fontSize: 12, fontWeight: 800, color: "#8A86A8" } }, "PAGINĂ-MODEL · intră la U02/U04")),
+      h("div", { className: "heading-font", style: { fontSize: 26, fontWeight: 900, margin: "10px 0 2px" } }, FL_LIS_FRM02.title),
+      h("div", { style: { fontSize: 13, color: "#5B5470", marginBottom: 12 } }, "Echo the Bat flies over the market. Listen, draw lines, and write the names. Two names are extra — can you catch them?"),
+      h("div", { style: { fontWeight: 900, fontSize: 15, marginBottom: 8 } }, "1 · Listen and draw lines. ", h("span", { style: { fontWeight: 700, fontSize: 12, color: "#5B5470" } }, "🎧 AUD-LIS (de generat la intrarea în unitate: identificare Adene ca pe RDG, dialog Sunny/Echo replică-cu-replică, voci canon)")),
+      h("div", { style: { display: "flex", gap: 14, flexWrap: "wrap" } },
+        h("div", { style: { display: "flex", flexDirection: "column", gap: 7, minWidth: 140 } },
+          names.map((n) => { const p = FL_LIS_FRM02.people.find((x) => x.name === n); const isDone = p && matched[p.id]; return h("button", { key: n, onClick: () => setSelName(n), style: { padding: "8px 12px", borderRadius: 10, border: selName === n ? "3px solid #F59E0B" : "2px solid #E5D9B8", background: isDone ? "#DCFCE7" : "#fff", fontWeight: 900, fontSize: 14, cursor: "pointer", textAlign: "left" } }, (isDone ? "✓ " : "") + n + (n === "Ema" ? " (example)" : "")); }),
+          h("div", { style: { fontSize: 12, fontWeight: 800, color: "#0284C7" } }, done + "/6 linii trasate")),
+        h("div", { style: { flex: 1, minWidth: 320, position: "relative", height: 340, borderRadius: 14, overflow: "hidden", background: "linear-gradient(#BAE6FD 0 55%, #FEF3C7 55% 100%)", border: "2px solid #E5D9B8" } },
+          h("div", { style: { position: "absolute", right: "4%", top: "6%", fontSize: 12, fontWeight: 900, color: "#334155", textAlign: "center" } }, "🗼", h("br"), "lighthouse"),
+          h("div", { style: { position: "absolute", left: "8%", top: "52%", fontSize: 12, fontWeight: 900, color: "#334155", textAlign: "center" } }, "⛲", h("br"), "fountain"),
+          h("div", { style: { position: "absolute", left: "34%", top: "24%", fontSize: 12, fontWeight: 900, color: "#334155", textAlign: "center" } }, "🌉", h("br"), "bridge"),
+          h("div", { style: { position: "absolute", left: "52%", top: "44%", fontSize: 12, fontWeight: 900, color: "#334155", textAlign: "center" } }, "🍞", h("br"), "bread stall"),
+          h("div", { style: { position: "absolute", left: "64%", top: "62%", fontSize: 12, fontWeight: 900, color: "#334155", textAlign: "center" } }, "🏰", h("br"), "tower"),
+          h("div", { style: { position: "absolute", left: "22%", top: "72%", fontSize: 12, fontWeight: 900, color: "#334155", textAlign: "center" } }, "⛱️", h("br"), "umbrella"),
+          FL_LIS_FRM02.people.map((p) => h("button", { key: p.id, onClick: () => tapPerson(p), title: "Personaj din scenă (fără nume pe pagină)", style: { position: "absolute", left: p.x + "%", top: p.y + "%", transform: "translate(-50%,-50%)", width: 46, height: 46, borderRadius: "50%", border: matched[p.id] ? "4px solid #22C55E" : "3px solid #fff", background: p.color, color: "#fff", fontWeight: 900, fontSize: 16, cursor: "pointer", boxShadow: "0 3px 8px rgba(0,0,0,0.25)" } }, matched[p.id] ? "✓" : "?")))),
+      h("div", { style: { fontSize: 13, fontWeight: 800, color: "#92400E", margin: "10px 0" } }, note),
+      h("div", { style: { fontWeight: 900, fontSize: 15, margin: "14px 0 6px" } }, "2 · Listen again and write the names."),
+      h("div", { style: { fontSize: 13, color: "#5B5470", lineHeight: 1.6 } }, "Aceeași scenă, casete goale în jurul ei cu linii de ghidaj spre personaje; banca de nume jos (6 nume + 2 distractori). Digital: tap pe casetă → alege numele (abc: imagine + audio, 2 opțiuni; simple: 3; standard: scrie). Dovada e mai tare: elevul produce numele, nu doar îl recunoaște."),
+      h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 } }, names.map((n) => h("span", { key: n, style: { border: "2px solid #E5D9B8", background: "#fff", borderRadius: 999, padding: "5px 13px", fontWeight: 900, fontSize: 13 } }, n))),
+      h("div", { style: { fontWeight: 900, fontSize: 15, margin: "16px 0 6px" } }, "3 · Think like a detective."),
+      FL_LIS_FRM02.detective.map((d, i) => h("div", { key: i, style: { fontSize: 14, fontWeight: 700, marginBottom: 4 } }, (i + 1) + ". " + d.q)),
+      h("div", { style: { fontSize: 12, color: "#8A86A8", marginTop: 10, lineHeight: 1.55 } }, "Artă de generat (Kling, inventar strict înainte de credite): o scenă mare, 6 personaje din cast în pozițiile de mai sus, fântână / pod / tarabă de pâine / far / turn / umbrelă de piață, fără text în imagine — numele le pune macheta. Scena de mai sus e scheletul de poziții, nu arta finală.")),
+    h("div", { style: card },
+      h("button", { onClick: () => setShowKey(!showKey), style: { padding: "8px 14px", borderRadius: 10, border: "none", background: "#F5C542", color: "#23123F", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, showKey ? "Ascunde cheia (Teacher's Book)" : "🔑 Cheia + scriptul + ICQ/CCQ (Teacher's Book)"),
+      showKey ? h("div", { style: { fontSize: 12.5, lineHeight: 1.65, color: "#E9E3FF", marginTop: 10 } },
+        h("div", { style: { fontWeight: 900, marginBottom: 4 } }, "Script AUD-LIS (din pagină, replică-cu-replică):"),
+        FL_LIS_FRM02.script.map((l, i) => h("div", { key: i }, h("b", null, l[0] + ": "), "“" + l[1] + "”")),
+        h("div", { style: { fontWeight: 900, margin: "10px 0 4px" } }, "Cheie Ex.1/2:"),
+        FL_LIS_FRM02.people.map((p) => h("div", { key: p.id }, p.name + " — " + p.clue + (p.example ? " (exemplu)" : ""))),
+        h("div", null, "Distractori: " + FL_LIS_FRM02.distractors.join(", ") + " (nu apar în audio)."),
+        h("div", { style: { fontWeight: 900, margin: "10px 0 4px" } }, "Cheie Ex.3 detective:"),
+        FL_LIS_FRM02.detective.map((d, i) => h("div", { key: i }, d.q + " → " + d.a)),
+        h("div", { style: { marginTop: 10 } }, h("b", null, "ICQ: "), FL_LIS_FRM02.icq.join(" · ")),
+        h("div", null, h("b", null, "CCQ: "), FL_LIS_FRM02.ccq.join(" · ")),
+        h("div", { style: { color: "#A9A5C4", marginTop: 8 } }, "Regula anti-boring valabilă și în LIS-FRM01: din 8 imagini se aud maxim 5, cu 3 distractori reali (inclusiv negare: „not the cave — the lake”).")) : null));
+}
 function FlBooks({ teacherName, onClose }) {
   const h = React.createElement;
   const firstUnit = FL_BOOKS_CATALOG[0].units[0];
@@ -27878,6 +28012,7 @@ function FlBooks({ teacherName, onClose }) {
   const [editing, setEditing] = React.useState(false);
   const [pubName, setPubName] = React.useState("");
   const [pubOpen, setPubOpen] = React.useState(false);
+  const [bkView, setBkView] = React.useState("unitati");
   const verTouchedRef = React.useRef(false);
   const docLoadRef = React.useRef(0);
   const imgRef = React.useRef(null); const cvRef = React.useRef(null); const drawRef = React.useRef(null);
@@ -27961,7 +28096,9 @@ function FlBooks({ teacherName, onClose }) {
           h("div", { style: { fontSize: 12.5, color: "#A9A5C4" } }, "Colecția de cărți: inventar pas cu pas, inspectarea fiecărei pagini, corectură cu creionul sau pixul și comentarii pentru Muse. Totul se salvează pe server și intră în jurnalul de lucru (proveniență + DIG).")),
         h("button", { onClick: () => { setPhase("loading"); setLoadTick((x) => x + 1); }, style: smallBtn }, "↻ Reîncarcă de pe server"),
         h("button", { onClick: onClose, style: { padding: "8px 14px", borderRadius: 8, border: "none", background: "#221D3A", color: "#fff", fontWeight: 800, cursor: "pointer" } }, flT("common.close"))),
-      h("style", null, FL_DOC_CSS), editing && docObj && verRec.kind === "docs" ? h(FlBookEditor, { doc0: docObj, unitId: unit.id, ver: verRec.ver, pageCode, strokes: pageStrokes, comments: pageComments, audioPanel, onClose: () => setEditing(false), onSave: saveDocFromEditor, onCommentStatus: (cid, st) => setCommentStatus(cid, st) }) : null, phase === "loading" ? h("div", { style: { padding: 34, textAlign: "center", color: "#CFC9E8", fontSize: 15, fontWeight: 700 } }, "⏳ Se încarcă datele cărților de pe server…") :
+      h("div", { style: { display: "flex", gap: 8, margin: "10px 0 14px", flexWrap: "wrap" } },
+        h("button", { onClick: () => setBkView("unitati"), "data-fl": "books-tab-unitati", style: { padding: "9px 16px", borderRadius: 999, border: bkView === "unitati" ? "2px solid #F5C542" : "1px solid #3B3468", background: bkView === "unitati" ? "rgba(245,197,66,0.16)" : "#221D3A", color: "#fff", fontWeight: 900, fontSize: 13.5, cursor: "pointer" } }, "📚 Unități"),
+        h("button", { onClick: () => setBkView("sablon"), "data-fl": "books-tab-sablon", style: { padding: "9px 16px", borderRadius: 999, border: bkView === "sablon" ? "2px solid #F5C542" : "1px solid #3B3468", background: bkView === "sablon" ? "rgba(245,197,66,0.16)" : "#221D3A", color: "#fff", fontWeight: 900, fontSize: 13.5, cursor: "pointer" } }, "🧩 ȘABLON (Framework)")), h("style", null, FL_DOC_CSS), bkView === "sablon" ? h(FlSablon, null) : editing && docObj && verRec.kind === "docs" ? h(FlBookEditor, { doc0: docObj, unitId: unit.id, ver: verRec.ver, pageCode, strokes: pageStrokes, comments: pageComments, audioPanel, onClose: () => setEditing(false), onSave: saveDocFromEditor, onCommentStatus: (cid, st) => setCommentStatus(cid, st) }) : null, phase === "loading" ? h("div", { style: { padding: 34, textAlign: "center", color: "#CFC9E8", fontSize: 15, fontWeight: 700 } }, "⏳ Se încarcă datele cărților de pe server…") :
       phase === "fail" ? h("div", { style: { padding: 30, textAlign: "center" } },
         h("div", { style: { color: "#FCA5A5", fontSize: 15, fontWeight: 800, marginBottom: 12 } }, "Nu am putut citi datele cărților de pe server. Nimic nu s-a pierdut și nimic nu s-a salvat peste ele."),
         h("button", { onClick: () => { setPhase("loading"); setLoadTick((x) => x + 1); }, style: smallBtn }, "↻ Încearcă din nou")) :
@@ -30253,7 +30390,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.004";
+const APP_VERSION="v3.005";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

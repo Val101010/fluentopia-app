@@ -27810,7 +27810,7 @@ function flBooksImg(unitId, ver, file) { return "books/" + String(unitId).toLowe
 function flBooksPageCode(unitId, stage) { return unitId + "-" + stage; }
 function flBooksEmptyState() { return { v: 1, units: {} }; }
 function flBooksParse(raw) { try { const o = typeof raw === "string" ? JSON.parse(raw) : raw; if (!o || typeof o !== "object" || Array.isArray(o)) return flBooksEmptyState(); const u = (o.units && typeof o.units === "object" && !Array.isArray(o.units)) ? o.units : {}; return { v: 1, units: u }; } catch (e) { return flBooksEmptyState(); } }
-function flBooksUnitRec(state, unitId) { const all = (state && state.units) || {}; const u = all[unitId] || {}; return { ...u, steps: (u.steps && typeof u.steps === "object" && !Array.isArray(u.steps)) ? u.steps : {}, review: (u.review && typeof u.review === "object" && !Array.isArray(u.review)) ? u.review : {}, pages: (u.pages && typeof u.pages === "object" && !Array.isArray(u.pages)) ? u.pages : {}, log: Array.isArray(u.log) ? u.log : [] }; }
+function flBooksUnitRec(state, unitId) { const all = (state && state.units) || {}; const u = all[unitId] || {}; return { ...u, steps: (u.steps && typeof u.steps === "object" && !Array.isArray(u.steps)) ? u.steps : {}, review: (u.review && typeof u.review === "object" && !Array.isArray(u.review)) ? u.review : {}, frm: (u.frm && typeof u.frm === "object" && !Array.isArray(u.frm)) ? u.frm : {}, pages: (u.pages && typeof u.pages === "object" && !Array.isArray(u.pages)) ? u.pages : {}, log: Array.isArray(u.log) ? u.log : [] }; }
 function flBooksPageRec(state, unitId, code) { const u = flBooksUnitRec(state, unitId); const p = u.pages[code] || {}; return { ...p, status: FL_BOOKS_STATUSES.some((s) => s.id === p.status) ? p.status : "ciorna", ver: typeof p.ver === "string" ? p.ver : "", strokes: Array.isArray(p.strokes) ? p.strokes : [], comments: Array.isArray(p.comments) ? p.comments : [], audio: (p.audio && typeof p.audio === "object" && !Array.isArray(p.audio)) ? p.audio : {} }; }
 function flBooksClone(state) { try { return JSON.parse(JSON.stringify(state || flBooksEmptyState())); } catch (e) { return flBooksEmptyState(); } }
 function flBooksWithLog(state, unitId, entry) { const u = flBooksUnitRec(state, unitId); u.log = [...u.log, entry].slice(-300); state.units[unitId] = u; return state; }
@@ -27878,6 +27878,22 @@ function flSablonRotation(stage, unitNo) {
   if (stage === "GMS") return "—";
   return unitNo % 2 === 1 ? "01" : "02";
 }
+// v1032: alegerea lui Mr Vale per unitate x aptitudine. Implicit = rotatia;
+// alegerea explicita se salveaza in fluentopia-books la
+// units[FL2-Uxx].frm[APTITUDINE] = "01"|"02" (fara alegere = rotatie).
+// HID ramane FRM01 mereu, GMS urmeaza pagina-mama: nu se aleg.
+function flSablonUnitNo(unitId) { const m = /-U(\d{1,2})$/.exec(String(unitId || "")); return m ? parseInt(m[1], 10) : 0; }
+function flSablonFixed(stage) { const r = FL_SABLON.find((x) => x.stage === stage); return !r || !!r.fixed; }
+function flSablonChoice(state, unitId, stage) { if (flSablonFixed(stage)) return ""; const u = flBooksUnitRec(state, unitId); const v = u.frm ? u.frm[stage] : ""; return v === "01" || v === "02" ? v : ""; }
+function flSablonEffective(state, unitId, stage) { return flSablonChoice(state, unitId, stage) || flSablonRotation(stage, flSablonUnitNo(unitId)); }
+function flBooksSetFrm(state, unitId, stage, frm, now) {
+  if (!/^FL2-U\d{2}$/.test(String(unitId || "")) || flSablonFixed(stage) || !["01", "02", ""].includes(frm)) return state;
+  if (flSablonChoice(state, unitId, stage) === frm) return state;
+  const st = flBooksClone(state); const u = flBooksUnitRec(st, unitId);
+  u.frm = { ...u.frm }; if (frm) u.frm[stage] = frm; else delete u.frm[stage];
+  st.units[unitId] = u;
+  return flBooksWithLog(st, unitId, { at: now, kind: "sablon", page: "", text: unitId + " " + stage + ": " + (frm ? stage + "-FRM" + frm + " ales de Mr Vale" : "revenit la rotația implicită (FRM" + flSablonRotation(stage, flSablonUnitNo(unitId)) + ")") });
+}
 // LIS-FRM02 pagina-model (originala Fluentopia; formatul de sarcina e generic
 // de examen, scena/personajele/scriptul sunt ale noastre). 6 personaje-tinta
 // identificabile prin pozitie + actiune, 2 nume-distractor (Irina, Alesia —
@@ -27908,12 +27924,13 @@ const FL_LIS_FRM02 = {
   icq: ["Do you draw lines or write first?", "How many names are extra?"],
   ccq: ["Is the boat in the audio, or is it a trick?", "Can Pat talk, or is Pat quiet?"]
 };
-function FlSablon() {
+function FlSablon({ bk, busy, canSave, onChooseFrm }) {
   const h = React.createElement;
   const [selName, setSelName] = React.useState("");
   const [matched, setMatched] = React.useState({ ema: true });
   const [note, setNote] = React.useState("Exemplul e trasat: Ema. Alege un nume, apoi atinge persoana din scenă.");
   const [showKey, setShowKey] = React.useState(false);
+  const [frmUnit, setFrmUnit] = React.useState("FL2-U01");
   const names = ["Pip", "Captain Jack", "Ema", "Aura Buddy", "Irina", "Billy", "Alesia", "Pat"];
   const tapPerson = (p) => {
     if (!selName) { setNote("Mai întâi alege un nume din listă."); return; }
@@ -27935,15 +27952,27 @@ function FlSablon() {
         h("div", { style: { fontSize: 12, lineHeight: 1.5, color: "#E9E3FF" } }, h("b", null, s.stage + "-FRM01: "), s.frm01),
         h("div", { style: { fontSize: 12, lineHeight: 1.5, color: "#E9E3FF", marginTop: 4 } }, h("b", { style: { color: "#7DD3FC" } }, s.stage + "-FRM02: "), s.frm02),
         h("div", { style: { fontSize: 11.5, color: "#A9A5C4", marginTop: 6, lineHeight: 1.5 } }, "Dovada: " + s.proof + " · Când: " + s.when)))),
+    h("div", { "data-fl": "books-frm-chooser", style: { ...card, marginBottom: 16 } },
+      h("div", { style: { fontWeight: 900, fontSize: 14, marginBottom: 4 } }, "🎛️ Alegeți șablonul per unitate și aptitudine"),
+      h("div", { style: { fontSize: 11.5, color: "#A9A5C4", marginBottom: 10, lineHeight: 1.55 } }, "Implicit fiecare aptitudine urmează rotația. Apăsați FRM01 sau FRM02 ca să alegeți explicit pentru unitatea selectată — alegerea se salvează pe server și rămâne valabilă când construim unitatea. „Rotație” șterge alegerea și revine la implicit. HID rămâne FRM01 mereu; GMS urmează pagina-mamă."),
+      h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 } },
+        [1,2,3,4,5,6,7,8,9,10,11,12].map((u) => { const id = "FL2-U" + String(u).padStart(2, "0"); const n = FL_SABLON.filter((x) => flSablonChoice(bk, id, x.stage)).length; return h("button", { key: id, onClick: () => setFrmUnit(id), style: { padding: "7px 12px", borderRadius: 999, border: frmUnit === id ? "2px solid #F5C542" : "1px solid #3B3468", background: frmUnit === id ? "rgba(245,197,66,0.16)" : "#221D3A", color: "#fff", fontWeight: 900, fontSize: 12.5, cursor: "pointer" } }, "U" + String(u).padStart(2, "0") + (n ? " ★" + n : "")); })),
+      h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 8 } },
+        FL_SABLON.map((x) => { const rot = flSablonRotation(x.stage, flSablonUnitNo(frmUnit)); const chosen = flSablonChoice(bk, frmUnit, x.stage); const eff = flSablonEffective(bk, frmUnit, x.stage);
+          const btn = (val, label) => h("button", { key: label, disabled: busy || !canSave || !!x.fixed, onClick: () => onChooseFrm && onChooseFrm(frmUnit, x.stage, val), style: { padding: "6px 10px", borderRadius: 999, border: (val === "" ? !chosen : chosen === val) ? "2px solid #F5C542" : "1px solid #3B3468", background: (val === "" ? !chosen : chosen === val) ? "rgba(245,197,66,0.18)" : "#221D3A", color: x.fixed ? "#8A86A8" : "#fff", fontWeight: 900, fontSize: 11.5, cursor: x.fixed || busy || !canSave ? "default" : "pointer", opacity: x.fixed ? 0.6 : 1 } }, label);
+          return h("div", { key: x.stage, style: { background: "#151225", border: "1px solid " + (chosen ? "#F5C542" : "#2E2850"), borderRadius: 10, padding: "9px 11px" } },
+            h("div", { style: { fontWeight: 900, fontSize: 12.5, marginBottom: 2 } }, x.stage + " · " + (FL_BOOKS_STAGES[x.stage] || x.stage) + "  →  " + (x.fixed ? (x.stage === "HID" ? "HID-FRM01 (fix)" : "urmează pagina-mamă") : x.stage + "-FRM" + eff + (chosen ? " ★ ales" : " (rotație)"))),
+            h("div", { style: { fontSize: 11, color: "#A9A5C4", lineHeight: 1.45, marginBottom: 7 } }, eff === "02" ? x.frm02 : x.frm01),
+            x.fixed ? null : h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, btn("01", "FRM01"), btn("02", "FRM02"), btn("", "Rotație (FRM" + rot + ")"))); }))),
     h("div", { style: { ...card, marginBottom: 16, overflowX: "auto" } },
-      h("div", { style: { fontWeight: 900, fontSize: 14, marginBottom: 4 } }, "Matricea de rotație U01–U12"),
+      h("div", { style: { fontWeight: 900, fontSize: 14, marginBottom: 4 } }, "Matricea efectivă U01–U12 (rotație + alegerile ★)"),
       h("div", { style: { fontSize: 11.5, color: "#A9A5C4", marginBottom: 8 } }, "01 = FRM01 (aprobat azi) · 02 = FRM02 (dovadă nouă). U01 și U03 sunt FRM01; FRM02 intră prima dată la U02/U04. HID rămâne 01 mereu; GMS urmează pagina-mamă."),
       h("table", { style: { borderCollapse: "collapse", fontSize: 11.5 } },
         h("tbody", null,
           h("tr", null, h("td", { style: { padding: "3px 8px", fontWeight: 900 } }, ""), [1,2,3,4,5,6,7,8,9,10,11,12].map((u) => h("td", { key: u, style: { padding: "3px 7px", fontWeight: 900, color: "#8A86A8", textAlign: "center" } }, "U" + String(u).padStart(2, "0")))),
           FL_SABLON.map((s) => h("tr", { key: s.stage },
             h("td", { style: { padding: "3px 8px", fontWeight: 900 } }, s.stage),
-            [1,2,3,4,5,6,7,8,9,10,11,12].map((u) => { const r = flSablonRotation(s.stage, u); return h("td", { key: u, style: { padding: "3px 7px", textAlign: "center", borderRadius: 6, background: r === "02" ? "rgba(125,211,252,0.16)" : "transparent", color: r === "02" ? "#7DD3FC" : "#CFC9E8", fontWeight: r === "02" ? 900 : 600 } }, r); })))))),
+            [1,2,3,4,5,6,7,8,9,10,11,12].map((u) => { const id = "FL2-U" + String(u).padStart(2, "0"); const r = flSablonEffective(bk, id, s.stage); const ch = flSablonChoice(bk, id, s.stage); return h("td", { key: u, title: ch ? "Ales de Mr Vale" : "Rotație implicită", style: { padding: "3px 7px", textAlign: "center", borderRadius: 6, background: ch ? "rgba(245,197,66,0.22)" : r === "02" ? "rgba(125,211,252,0.16)" : "transparent", color: ch ? "#F5C542" : r === "02" ? "#7DD3FC" : "#CFC9E8", fontWeight: r === "02" || ch ? 900 : 600 } }, r + (ch ? "★" : "")); })))))),
     h("div", { "data-fl": "lis-frm02-model", style: { background: "#FFF8E7", color: "#23123F", borderRadius: 16, padding: 18, marginBottom: 12 } },
       h("div", { style: { display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 } },
         h("span", { style: { background: "#0284C7", color: "#fff", borderRadius: 999, padding: "4px 14px", fontWeight: 900, fontSize: 12.5 } }, "LISTENING · LIS-FRM02"),
@@ -28098,7 +28127,7 @@ function FlBooks({ teacherName, onClose }) {
         h("button", { onClick: onClose, style: { padding: "8px 14px", borderRadius: 8, border: "none", background: "#221D3A", color: "#fff", fontWeight: 800, cursor: "pointer" } }, flT("common.close"))),
       h("div", { style: { display: "flex", gap: 8, margin: "10px 0 14px", flexWrap: "wrap" } },
         h("button", { onClick: () => setBkView("unitati"), "data-fl": "books-tab-unitati", style: { padding: "9px 16px", borderRadius: 999, border: bkView === "unitati" ? "2px solid #F5C542" : "1px solid #3B3468", background: bkView === "unitati" ? "rgba(245,197,66,0.16)" : "#221D3A", color: "#fff", fontWeight: 900, fontSize: 13.5, cursor: "pointer" } }, "📚 Unități"),
-        h("button", { onClick: () => setBkView("sablon"), "data-fl": "books-tab-sablon", style: { padding: "9px 16px", borderRadius: 999, border: bkView === "sablon" ? "2px solid #F5C542" : "1px solid #3B3468", background: bkView === "sablon" ? "rgba(245,197,66,0.16)" : "#221D3A", color: "#fff", fontWeight: 900, fontSize: 13.5, cursor: "pointer" } }, "🧩 ȘABLON (Framework)")), h("style", null, FL_DOC_CSS), bkView === "sablon" ? h(FlSablon, null) : editing && docObj && verRec.kind === "docs" ? h(FlBookEditor, { doc0: docObj, unitId: unit.id, ver: verRec.ver, pageCode, strokes: pageStrokes, comments: pageComments, audioPanel, onClose: () => setEditing(false), onSave: saveDocFromEditor, onCommentStatus: (cid, st) => setCommentStatus(cid, st) }) : null, phase === "loading" ? h("div", { style: { padding: 34, textAlign: "center", color: "#CFC9E8", fontSize: 15, fontWeight: 700 } }, "⏳ Se încarcă datele cărților de pe server…") :
+        h("button", { onClick: () => setBkView("sablon"), "data-fl": "books-tab-sablon", style: { padding: "9px 16px", borderRadius: 999, border: bkView === "sablon" ? "2px solid #F5C542" : "1px solid #3B3468", background: bkView === "sablon" ? "rgba(245,197,66,0.16)" : "#221D3A", color: "#fff", fontWeight: 900, fontSize: 13.5, cursor: "pointer" } }, "🧩 ȘABLON (Framework)")), h("style", null, FL_DOC_CSS), bkView === "sablon" ? h(FlSablon, { bk, busy, canSave: phase === "ok", onChooseFrm: (uid, stage, frm) => applySave((cur) => flBooksSetFrm(cur, uid, stage, frm, new Date().toISOString()), frm ? "✓ " + uid + " " + stage + "-FRM" + frm + " salvat." : "✓ " + uid + " " + stage + " a revenit la rotație.") }) : editing && docObj && verRec.kind === "docs" ? h(FlBookEditor, { doc0: docObj, unitId: unit.id, ver: verRec.ver, pageCode, strokes: pageStrokes, comments: pageComments, audioPanel, onClose: () => setEditing(false), onSave: saveDocFromEditor, onCommentStatus: (cid, st) => setCommentStatus(cid, st) }) : null, phase === "loading" ? h("div", { style: { padding: 34, textAlign: "center", color: "#CFC9E8", fontSize: 15, fontWeight: 700 } }, "⏳ Se încarcă datele cărților de pe server…") :
       phase === "fail" ? h("div", { style: { padding: 30, textAlign: "center" } },
         h("div", { style: { color: "#FCA5A5", fontSize: 15, fontWeight: 800, marginBottom: 12 } }, "Nu am putut citi datele cărților de pe server. Nimic nu s-a pierdut și nimic nu s-a salvat peste ele."),
         h("button", { onClick: () => { setPhase("loading"); setLoadTick((x) => x + 1); }, style: smallBtn }, "↻ Încearcă din nou")) :
@@ -30390,7 +30419,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.005";
+const APP_VERSION="v3.006";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

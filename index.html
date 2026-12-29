@@ -10203,57 +10203,57 @@ function flSocialScores(st){
 
 const FL_BRAIN_GREYS={base:"#3B3757",lacuna:"#7C7A8C",ash:"#B8B4C8",unmapped:"#0B0B12"};
 const FL_BRAIN_SKILLS=[
- {k:"READING",label:"📖 Citire",family:"ling",color:"#38BDF8",mapped:true,
+ {k:"READING",label:"📖 Citire",short:"Citire",family:"ling",color:"#38BDF8",mapped:true,
   region:"occipitotemporal stâng (VWFA) + temporal posterior stâng + frontal inferior",
   fn:"Recunoașterea cuvintelor scrise și legarea lor de sunete și sens.",
   home:"Citiți împreună 5 minute și lăsați copilul să citească cuvintele cunoscute.",
   nodes:[[-0.55,-0.30,-0.55,0.28],[-0.78,0.05,-0.35,0.24],[-0.62,0.15,0.62,0.20]]},
- {k:"PRONUNCIATION",label:"🔊 Pronunție",family:"ling",color:"#2DD4BF",mapped:true,
+ {k:"PRONUNCIATION",label:"🔊 Pronunție",short:"Pronunție",family:"ling",color:"#2DD4BF",mapped:true,
   region:"auditiv bilateral (temporal superior) + interfață temporal-parietală stângă (Spt) + premotor ventral",
   fn:"Auzierea și producerea sunetelor englezești, accent și intonație de bază.",
   home:"Repetați împreună cuvinte scurte, ca un joc de ecou.",
   nodes:[[-0.85,0.02,-0.05,0.24],[0.85,0.02,-0.05,0.24],[-0.72,0.28,-0.38,0.18],[-0.70,0.35,0.45,0.18]]},
- {k:"GRAMMAR",label:"📐 Gramatică",family:"ling",color:"#818CF8",mapped:true,
+ {k:"GRAMMAR",label:"📐 Gramatică",short:"Gramatică",family:"ling",color:"#818CF8",mapped:true,
   region:"frontal inferior stâng (Broca, BA44/45) + temporal mijlociu posterior",
   fn:"Construirea propozițiilor corecte: timpuri, acord, ordinea cuvintelor.",
   home:"Faceți propoziții scurte despre ziua copilului, cu aceeași structură.",
   nodes:[[-0.66,0.10,0.66,0.26],[-0.80,-0.05,-0.30,0.22]]},
- {k:"VOCABULARY",label:"📚 Vocabular",family:"ling",color:"#4ADE80",mapped:true,
+ {k:"VOCABULARY",label:"📚 Vocabular",short:"Vocabular",family:"ling",color:"#4ADE80",mapped:true,
   region:"rețea semantică: temporal anterior stâng (hub) + temporal mijlociu posterior + gir angular",
   fn:"Cuvintele cunoscute și sensurile lor, legate între ele ca o rețea.",
   home:"Numiți obiecte din casă în engleză, câte 3 pe zi.",
   nodes:[[-0.62,-0.35,0.45,0.24],[-0.82,-0.15,-0.20,0.22],[-0.55,0.45,-0.45,0.20]]},
- {k:"WRITING",label:"✍️ Scriere",family:"ling",color:"#A3E635",mapped:true,
+ {k:"WRITING",label:"✍️ Scriere",short:"Scriere",family:"ling",color:"#A3E635",mapped:true,
   region:"aria Exner (frontal mijlociu posterior stâng) + parietal superior (IPS) + motor mână",
   fn:"Scrierea de mână și compunerea de propoziții și texte scurte.",
   home:"O propoziție scrisă pe zi, despre orice îi place copilului.",
   nodes:[[-0.45,0.62,0.35,0.20],[-0.48,0.62,-0.35,0.22],[-0.55,0.72,0.05,0.18]]},
- {k:"SPEAKING",label:"🗣️ Vorbire",family:"ling",color:"#22D3EE",mapped:true,
+ {k:"SPEAKING",label:"🗣️ Vorbire",short:"Vorbire",family:"ling",color:"#22D3EE",mapped:true,
   region:"Broca + motor ventral + arie motorie suplimentară (SMA) + prozodie în frontal inferior drept",
   fn:"Vorbirea liberă: planificarea și rostirea mesajului, cu ritm și intonație.",
   home:"Întrebări simple în engleză la masă, cu răspunsuri scurte acceptate cu bucurie.",
   nodes:[[-0.62,0.28,0.58,0.24],[-0.78,0.42,0.28,0.20],[-0.18,0.72,0.35,0.18],[0.66,0.18,0.58,0.20]]},
- {k:"ORTOGRAPHY",label:"🔤 Ortografie",family:"ling",color:"#93C5FD",mapped:true,
+ {k:"ORTOGRAPHY",label:"🔤 Ortografie",short:"Ortografie",family:"ling",color:"#93C5FD",mapped:true,
   region:"parietal inferior stâng (angular/IPS) + fuziform ortografic + Exner",
   fn:"Scrierea corectă a cuvintelor: litere, tipare, dictare.",
   home:"Dictare-joc de 5 cuvinte cunoscute, fără presiune.",
   nodes:[[-0.55,0.48,-0.42,0.22],[-0.52,-0.32,-0.48,0.20],[-0.45,0.60,0.32,0.16]]},
- {k:"EMPATIE",label:"❤️ Empatie",family:"social",color:"#F87171",mapped:false,
+ {k:"EMPATIE",label:"❤️ Empatie",short:"Empatie",family:"social",color:"#F87171",mapped:false,
   region:"joncțiune temporo-parietală dreaptă (TPJ) + prefrontal medial + precuneus",
   fn:"Înțelegerea a ce simte și gândește celălalt. Aptitudine socială — măsurată doar din sondajul Secret Santa (1 eveniment, încredere scăzută).",
   home:"Vorbiți despre cum s-au simțit personajele din povești.",
   nodes:[[0.72,0.35,-0.45,0.24],[0.15,0.45,0.78,0.22],[0.18,0.62,-0.55,0.20]]},
- {k:"COOPERARE",label:"🤝 Cooperare",family:"social",color:"#C084FC",mapped:false,
+ {k:"COOPERARE",label:"🤝 Cooperare",short:"Cooperare",family:"social",color:"#C084FC",mapped:false,
   region:"prefrontal medial + joncțiune temporo-parietală stângă",
   fn:"Lucrul împreună, pe rând, cu reguli împărtășite. Aptitudine socială — măsurată doar din sondajul Secret Santa (1 eveniment, încredere scăzută).",
   home:"Jocuri pe rând, cu reguli spuse cu voce tare.",
   nodes:[[-0.15,0.50,0.78,0.22],[-0.72,0.35,-0.45,0.22]]},
- {k:"REGLARE",label:"🌈 Reglare emoțională",family:"social",color:"#F472B6",mapped:false,
+ {k:"REGLARE",label:"🌈 Reglare emoțională",short:"Reglare",family:"social",color:"#F472B6",mapped:false,
   region:"prefrontal ventromedial + cingulat anterior (ACC)",
   fn:"Calmarea și gestionarea emoțiilor în timpul învățării. Aptitudine socială — măsurată doar din sondajul Secret Santa (1 eveniment, încredere scăzută).",
   home:"Numiți emoția înainte de a o rezolva: „ești frustrat, e în regulă”.",
   nodes:[[0.12,-0.25,0.80,0.22],[0.10,0.35,0.55,0.18]]},
- {k:"BUNATATE",label:"💛 Bunătate",family:"social",color:"#FB923C",mapped:false,
+ {k:"BUNATATE",label:"💛 Bunătate",short:"Bunătate",family:"social",color:"#FB923C",mapped:false,
   region:"prefrontal ventromedial + gir angular drept",
   fn:"Gesturi de ajutor și generozitate față de colegi. Aptitudine socială — din generozitatea relativă la ce avea copilul, premiu și emoția dăruirii (1 eveniment, încredere scăzută).",
   home:"Remarcați și numiți gesturile bune, pe loc.",
@@ -10361,6 +10361,7 @@ function FlDigBrain({students,classes,student,parentMode}){
   const [clsId,setClsId]=React.useState("all");const [pupilId,setPupilId]=React.useState("all");
   const [sel,setSel]=React.useState(null);const [panel,setPanel]=React.useState(parentMode?null:"docs");
   const [paused,setPaused]=React.useState(false);
+  const [showLabels,setShowLabels]=React.useState(()=>{try{return localStorage.getItem("fl-brain-labels")!=="0"}catch(e){return true}});
   const rotRef=React.useRef({x:-0.35,y:0.6,drag:false,lx:0,ly:0,paused:false});
   const canvasRef=React.useRef(null);
   const pool=parentMode?(student?[student]:[]):(students||[]).filter(st=>{
@@ -10444,6 +10445,43 @@ function FlDigBrain({students,classes,student,parentMode}){
         }
         ctx.beginPath();ctx.arc(p.x,p.y,rr,0,7);ctx.fill();
       });
+      if(showLabels){
+        // v1038: floating aptitude words at each skill's primary node,
+        // coloured per skill, depth-faded, de-overlapped vertically.
+        const labs=FL_BRAIN_SKILLS.map(sk=>{
+          const n=sk.nodes[0];
+          const q=project(n[0]*1.12,n[1]+0.06,n[2]*1.12);
+          const dx=q.x-W/2,dy=q.y-H/2,dl=Math.max(1,Math.hypot(dx,dy));
+          return{k:sk.k,text:sk.short||sk.label,color:sk.color,
+            x:q.x+dx/dl*26,y:q.y+dy/dl*26,z:q.z,persp:q.persp};
+        }).sort((a,b)=>a.y-b.y);
+        for(let i=1;i<labs.length;i++){
+          const a=labs[i-1],b=labs[i];
+          if(Math.abs(a.x-b.x)<170&&b.y-a.y<30)b.y=a.y+30;
+        }
+        labs.sort((a,b)=>a.z-b.z).forEach(L=>{
+          const isSel=sel===L.k;
+          let alpha=0.30+0.70*Math.max(0,Math.min(1,(L.z+1.1)/2.2));
+          if(sel&&!isSel)alpha*=0.30;
+          const fs=Math.round((isSel?30:23)*Math.max(0.75,Math.min(1.2,L.persp)));
+          ctx.font=(isSel?"900 ":"800 ")+fs+"px system-ui,sans-serif";
+          ctx.textAlign="center";ctx.textBaseline="middle";
+          if(isSel){
+            const w=ctx.measureText(L.text).width+22;
+            ctx.globalAlpha=0.88;ctx.fillStyle="rgba(10,8,24,0.88)";
+            ctx.beginPath();
+            if(ctx.roundRect)ctx.roundRect(L.x-w/2,L.y-fs*0.72,w,fs*1.44,fs*0.72);
+            else ctx.rect(L.x-w/2,L.y-fs*0.72,w,fs*1.44);
+            ctx.fill();
+            ctx.globalAlpha=1;ctx.strokeStyle="#FFFFFF";ctx.lineWidth=2;ctx.stroke();
+          }
+          ctx.globalAlpha=alpha;
+          ctx.lineWidth=5;ctx.strokeStyle="rgba(8,6,20,0.92)";
+          ctx.strokeText(L.text,L.x,L.y);
+          ctx.fillStyle=L.color;ctx.fillText(L.text,L.x,L.y);
+        });
+        ctx.textBaseline="alphabetic";
+      }
       ctx.globalAlpha=0.95;ctx.fillStyle="#C7C8E0";
       ctx.font="700 26px system-ui,sans-serif";ctx.textAlign="center";
       [["stânga",-1.05,0.95,0],["dreapta",1.05,0.95,0],["față",0,0.95,1.15],["spate",0,0.95,-1.15]]
@@ -10451,7 +10489,7 @@ function FlDigBrain({students,classes,student,parentMode}){
       ctx.globalAlpha=1;raf=requestAnimationFrame(draw);
     };
     draw();return()=>{alive=false;cancelAnimationFrame(raf)};
-  },[clsId,pupilId,sel,parentMode,student&&student.id]);
+  },[clsId,pupilId,sel,parentMode,showLabels,student&&student.id]);
   const pupils=(students||[]).filter(st=>clsId==="all"||st.classId===clsId);
   const selStyle={background:"#17122A",color:"#fff",border:"1px solid #2E2850",borderRadius:10,padding:"8px 10px",fontWeight:700};
   const btn=(id,label)=>h("button",{key:id,onClick:()=>setPanel(panel===id?null:id),
@@ -10525,7 +10563,14 @@ function FlDigBrain({students,classes,student,parentMode}){
       h("button",{onClick:()=>{const v=!paused;setPaused(v);rotRef.current.paused=v},
         style:{background:"#17122A",color:"#C7C8E0",border:"1px solid #2E2850",borderRadius:10,
           padding:"6px 10px",fontWeight:700,cursor:"pointer",fontSize:12.5}},
-        paused?"▶ Pornește rotația":"⏸ Pauză rotație")),
+        paused?"▶ Pornește rotația":"⏸ Pauză rotație"),
+      h("button",{"data-fl":"brain-labels-toggle",
+        onClick:()=>{const v=!showLabels;setShowLabels(v);
+          try{localStorage.setItem("fl-brain-labels",v?"1":"0")}catch(e){}},
+        style:{background:showLabels?"#2E2850":"#17122A",color:"#E8E6F5",
+          border:"1px solid "+(showLabels?"#A78BFA":"#2E2850"),borderRadius:10,
+          padding:"6px 10px",fontWeight:800,cursor:"pointer",fontSize:12.5}},
+        "🏷️ Etichete "+(showLabels?"pornite":"oprite"))),
     selSkill&&selStats?h("div",{"data-fl":"brain-sel-detail",
       style:{marginTop:12,background:"#0F0C1C",border:"1px solid "+selSkill.color+"88",borderRadius:12,padding:"12px 14px"}},
       h("div",{style:{fontWeight:900,fontSize:14,color:"#fff"}},selSkill.label,
@@ -31061,7 +31106,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.010";
+const APP_VERSION="v3.011";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

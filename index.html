@@ -33157,6 +33157,10 @@ function flW3dManifest(st,code,rg){
   var room=st.petRoom||{};
   var stickers={};(Array.isArray(st.stickers)?st.stickers:[]).forEach(function(x){var id=typeof x==="string"?x:(x&&(x.stickerId||x.id));if(id)stickers[id]=(stickers[id]||0)+1});
   var trophies=Object.keys(stickers).filter(function(id){return /troph|trofe|cup|award/i.test(id)});
+  var defs={};(typeof STICKERS!=="undefined"?STICKERS:[]).forEach(function(x){defs[x.id]=x});
+  var binders=(typeof BINDERS!=="undefined"?BINDERS:[]).map(function(b){var items=b.members.filter(function(id){return stickers[id]>0}).map(function(id){var d=defs[id]||{};return{id:id,label:d.label||id,mono:d.mono||"🎫",color:d.color||b.color,count:stickers[id]}});return{id:b.id,title:b.title,icon:b.icon,color:b.color,have:items.length,total:b.members.length,items:items}});
+  var roomItems=(typeof PET_ROOM_ITEMS!=="undefined"?PET_ROOM_ITEMS:[]);var ownedIds=(typeof petRoomOwned==="function"?petRoomOwned(room):room.owned)||[];
+  var roomOwned=ownedIds.map(function(id){var it=roomItems.find(function(x){return x.id===id})||{};var placed=(typeof flAuraRoomPlaced==="function"&&it.id)?flAuraRoomPlaced(room,it):!(room.hidden||[]).includes(id);return{id:id,label:it.label||id,slot:it.slot||null,placed:placed,wardrobe:!placed}});
   var bani=(typeof flAuraBani==="function"?flAuraBani(st):st.auracoins)||0;
   var stage=(typeof petStageForGrowth==="function"?petStageForGrowth(pet.growth||0):pet.stage)||0;
   var m={schema:1,schemaName:"fluentopia-bridge",kind:"fluentopia-world3d-bridge",code:code,codeHash:flW3dChecksum({code:code}),
@@ -33165,8 +33169,8 @@ function flW3dManifest(st,code,rg){
     pet:{species:pet.species||null,stage:stage,growth:pet.growth||0,name:pet.name||null},
     level:st.auraLevel||null,mode:st.simpleNav?"simple":(st.abcSupport?"abc":"standard"),
     points:st.points||0,auraBani:bani,
-    stickers:stickers,trophies:trophies,
-    room:{theme:room.theme||room.bg||null,owned:(typeof petRoomOwned==="function"?petRoomOwned(room):room.owned)||[],layout:room.layout||{},hidden:room.hidden||[],wardrobeIn:room.wardrobeIn||[],sel:room.sel||{}},
+    stickers:stickers,binders:binders,trophies:trophies,
+    room:{theme:room.theme||room.bg||null,themes:room.themes||[],owned:ownedIds,ownedItems:roomOwned,layout:room.layout||{},pos:room.pos||{},hidden:room.hidden||[],wardrobe:roomOwned.filter(function(x){return x.wardrobe}).map(function(x){return x.id}),wardrobeIn:room.wardrobeIn||[],sel:room.sel||{}},
     readingGarden:rg||null,
     totals:{points:st.points||0,auraBani:bani,stickers:Object.values(stickers).reduce(function(a,b){return a+b},0)},
     issuedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+90*864e5).toISOString()};

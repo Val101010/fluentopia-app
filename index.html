@@ -12308,9 +12308,9 @@ function flBrainHitTest(nodes,x,y){
 const FL_BRAIN_FAMILIES={
  ling:{label:"🎯 Lingvistic",parentLabel:"Limbaj",color:"#38BDF8",anchor:[-0.88,0.28,0.25]},
  social:{label:"💛 Social",parentLabel:"Cu ceilalți",color:"#FB923C",anchor:[0.78,0.38,-0.35]},
- affect:{label:"🌟 Încredere & siguranță",parentLabel:"Încredere și curaj",color:"#FACC15",anchor:[0,0.82,0.62]},
+ affect:{label:"🌟 Încredere & siguranță",parentLabel:"Încredere și curaj",color:"#FFC400",anchor:[0.18,0.95,0.62]},
  creative:{label:"🎨 Creativitate",parentLabel:"Creativitate",color:"#E879F9",anchor:[0,0.88,-0.45]},
- cog:{label:"🧩 Gândire (jocuri)",parentLabel:"Gândire",color:"#7C3AED",anchor:[0.58,0.78,0.58]}};
+ cog:{label:"🧩 Gândire (jocuri)",parentLabel:"Gândire",color:"#8B5CF6",anchor:[-0.52,0.72,0.58]}};
 const FL_BRAIN_ZOOM_LEVELS=[
  {id:0,name:"Familii",parentName:"Familii"},
  {id:1,name:"Aptitudini",parentName:"Puncte forte"},
@@ -12349,6 +12349,18 @@ function flBrainTint(hex,amt){
   return a>=0?flBrainMixColor(hex,"#FFFFFF",a)
     :flBrainMixColor(hex,"#0B0B12",-a);
 }
+function flBrainVivid(hex,boost){
+  const [r,g,b]=flBrainHexRgb(hex).map(v=>v/255);
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;
+  if(mx===mn)return hex;
+  const d=mx-mn;let h=mx===r?((g-b)/d+(g<b?6:0)):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;
+  let sat=l>0.5?d/(2-mx-mn):d/(mx+mn);
+  sat=Math.min(1,sat*(boost||1.45)+0.12);
+  const li=Math.max(0.42,Math.min(0.62,l));
+  const c=(1-Math.abs(2*li-1))*sat,x=c*(1-Math.abs((h/60)%2-1)),m=li-c/2;
+  const rgb=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
+  return "#"+rgb.map(v=>Math.round((v+m)*255).toString(16).padStart(2,"0")).join("").toUpperCase();
+}
 // Colour zones subdivide with zoom: family hue (L0) -> aptitude shade
 // (L1) -> component tints by hash bucket (L2) -> stronger tint (L3).
 function flBrainZoneColor(sk,hash,scale){
@@ -12359,7 +12371,7 @@ function flBrainZoneColor(sk,hash,scale){
   const bucket=Math.min(3,Math.floor(Math.max(0,Math.min(0.999,
     Number(hash)||0))*4));
   const tint=(bucket-1.5)*0.13*(w.component+w.evidence);
-  return flBrainTint(flBrainMixColor(fam,sk.color,aptMix),tint);
+  return flBrainVivid(flBrainTint(flBrainMixColor(fam,sk.color,aptMix),tint*0.55));
 }
 function flBrainDeoverlap(labels,gapY,gapX){
   const out=(labels||[]).slice(0,40).map(L=>({...L})).sort((a,b)=>a.y-b.y);
@@ -12756,10 +12768,19 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       const g=sp.getContext("2d");g.translate(18,18);
       if(shape&&typeof flCogShapePath==="function")flCogShapePath(g,shape,0,0,13);
       else{g.beginPath();g.arc(0,0,13,0,7)}
+      // v1074 bubble points: translucent sphere, rim light, specular
+      // highlight, depth shade; cog glyph stays inside its bubble.
       if(mode==="stroke"){g.strokeStyle=color;g.lineWidth=2.4;g.stroke()}
-      else{const gr=g.createRadialGradient(-4,-5,2,0,0,14);
-        gr.addColorStop(0,"#ffffff");gr.addColorStop(0.25,color);
-        gr.addColorStop(1,color);g.fillStyle=gr;g.fill()}
+      else{const gr=g.createRadialGradient(-5,-6,1,0,0,15);
+        gr.addColorStop(0,"rgba(255,255,255,0.95)");
+        gr.addColorStop(0.22,flBrainVivid(color,1.25));
+        gr.addColorStop(0.72,color);
+        gr.addColorStop(1,flBrainTint(color,-0.35));
+        g.fillStyle=gr;g.fill();
+        g.beginPath();g.arc(0,0,12.6,0,7);
+        g.strokeStyle="rgba(255,255,255,0.38)";g.lineWidth=1.1;g.stroke();
+        g.beginPath();g.ellipse(-4.5,-6,3.4,2.1,-0.6,0,7);
+        g.fillStyle="rgba(255,255,255,0.85)";g.fill()}
       if(spriteCache.size>400)spriteCache.clear();
       spriteCache.set(key,sp);return sp};
     const orderBuf=new Int32Array(pts.length);
@@ -12848,29 +12869,40 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         ctx.globalAlpha=1;
       }
       ctx.globalAlpha=1;
-      // v1073 flicker highlights (important only, declared priority)
+      // v1074 ripples: drop-in-water waves from the EXISTING small shape.
+      // No big geometric shapes: small glyph (<=9px) + expanding fading
+      // elliptical rings. Colour=importance, max2/colour (rule above).
       {const reduced=typeof window!=="undefined"&&window.matchMedia&&
          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
        const hls=flBrainHighlights(stats,parentMode?"parent":"teacher");
-       hls.forEach(h=>{
+       hls.forEach((h,hi)=>{
          if(!flDomainVisible(domain,h.k))return;
          const sk=SKILL_BY_K[h.k];if(!sk)return;
          const n=sk.nodes.find(nn=>nn[4]!=="D")||sk.nodes[0];
-         const q=project(n[0]*1.12,n[1]+0.06,n[2]*1.12);
+         const q=project(n[0]*1.02,n[1]+0.02,n[2]*1.02);
          if(q.z<-0.55)return;
-         const pulse=reduced?1:1+h.amp*Math.sin((ts||0)/1000*Math.PI*2*h.freq);
-         const rr2=26*Math.sqrt(R.scale)*q.persp*pulse;
-         ctx.globalAlpha=reduced?0.9:0.55+0.45*Math.abs(Math.sin((ts||0)/1000*Math.PI*h.freq));
-         ctx.strokeStyle=h.color;ctx.lineWidth=3.2;
-         ctx.beginPath();
+         const base=7*Math.sqrt(R.scale)*q.persp;
+         ctx.strokeStyle=h.color;ctx.fillStyle=h.color;
+         if(reduced){
+           [1.6,2.6].forEach((m,i)=>{ctx.globalAlpha=0.5-i*0.22;ctx.lineWidth=1.8;
+             ctx.beginPath();ctx.ellipse(q.x,q.y,base*m,base*m*0.62,0,0,7);ctx.stroke()});
+         }else{
+           for(let ring=0;ring<3;ring++){
+             const ph=((ts||0)/1000*h.freq*0.55+ring/3+hi*0.17)%1;
+             const rad=base*(1+ph*4.2);
+             ctx.globalAlpha=(1-ph)*0.75;ctx.lineWidth=2.2*(1-ph)+0.6;
+             ctx.beginPath();ctx.ellipse(q.x,q.y,rad,rad*0.62,0,0,7);ctx.stroke();
+           }
+         }
+         const pulse=reduced?1:1+0.18*Math.sin((ts||0)/1000*Math.PI*2*h.freq);
+         const rr2=Math.min(9,base)*pulse;
+         ctx.globalAlpha=0.95;ctx.lineWidth=1.8;ctx.beginPath();
          if(h.shape==="triangle"){ctx.moveTo(q.x,q.y-rr2);ctx.lineTo(q.x+rr2,q.y+rr2*0.8);ctx.lineTo(q.x-rr2,q.y+rr2*0.8);ctx.closePath()}
          else if(h.shape==="rhombus"){ctx.moveTo(q.x,q.y-rr2);ctx.lineTo(q.x+rr2*0.7,q.y);ctx.lineTo(q.x,q.y+rr2);ctx.lineTo(q.x-rr2*0.7,q.y);ctx.closePath()}
          else if(h.shape==="star"){for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rad=i%2?rr2*0.45:rr2;
            const px=q.x+Math.cos(a)*rad,py=q.y+Math.sin(a)*rad;i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath()}
          else ctx.arc(q.x,q.y,rr2,0,7);
-         ctx.stroke();
-         if(reduced){ctx.globalAlpha=0.25;ctx.beginPath();ctx.arc(q.x,q.y,rr2*1.25,0,7);ctx.stroke()}
-         ctx.globalAlpha=1;
+         ctx.fill();ctx.globalAlpha=1;
        });}
       if(showLabels){
         // v1069 semantic zoom labels: families (L0) fade into aptitudes
@@ -12883,12 +12915,23 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         const fontScale=Math.max(0.8,Math.min(1.45,
           0.88+0.22*Math.log2(Math.max(0.7,R.scale))));
         const drawLab=(text,x,y,fs,color,alpha,weight)=>{
+          // v1074 deep-zoom text: wrap to canvas, clamp inside, never clip
           ctx.font=(weight||"800")+" "+Math.round(fs)+"px system-ui,sans-serif";
           ctx.textAlign="center";ctx.textBaseline="middle";
+          const maxW=Math.min(W-56,760);
+          const words=String(text).split(" ");const lines=[];let cur="";
+          words.forEach(wd=>{const t=cur?cur+" "+wd:wd;
+            if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=wd}else cur=t});
+          if(cur)lines.push(cur);
+          const lh=fs*1.18,totalH=lh*lines.length;
+          const widest=Math.max(...lines.map(l=>ctx.measureText(l).width));
+          const cx=Math.max(widest/2+24,Math.min(W-widest/2-24,x));
+          const cy=Math.max(totalH/2+18,Math.min(H-totalH/2-18,y));
           ctx.globalAlpha=Math.max(0,Math.min(1,alpha));
           ctx.lineWidth=5;ctx.strokeStyle="rgba(8,6,20,0.92)";
-          ctx.strokeText(text,x,y);ctx.fillStyle=color;
-          ctx.fillText(text,x,y);ctx.globalAlpha=1;
+          lines.forEach((l,i)=>{const ly=cy-totalH/2+lh*(i+0.5);
+            ctx.strokeText(l,cx,ly);ctx.fillStyle=color;ctx.fillText(l,cx,ly)});
+          ctx.globalAlpha=1;
         };
         const visibleSkills=FL_BRAIN_SKILLS.filter(sk=>
           flDomainVisible(domain,sk)&&!(parentMode&&sk.family==="cog"));
@@ -12908,9 +12951,10 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
             return{text:parentMode?fam.parentLabel:fam.label,color:fam.color,
               x:q.x,y:q.y,z:q.z,persp:q.persp};
           });
-          flabs=flBrainDeoverlap(flabs,phoneBrain?52:44,phoneBrain?260:300);
-          flabs.forEach(L=>{L.x=Math.max(150,Math.min(W-150,L.x));
-            L.y=Math.max(84,Math.min(H-70,L.y))}); // v1073 keep clear of corner markers
+          flabs.forEach(L=>{L.x=Math.max(190,Math.min(W-190,L.x));
+            L.y=Math.max(84,Math.min(H-70,L.y))});
+          flabs=flBrainDeoverlap(flabs,phoneBrain?56:50,phoneBrain?300:430);
+          flabs.forEach(L=>{L.y=Math.max(84,Math.min(H-70,L.y))}); // v1074 de-overlap after clamp
           flabs.sort((a,b)=>a.z-b.z).forEach(L=>{
             const alpha=zw.family*(0.35+0.65*Math.max(0,
               Math.min(1,(L.z+1.1)/2.2)));
@@ -37157,7 +37201,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.044";
+const APP_VERSION="v3.045";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

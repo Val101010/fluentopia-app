@@ -10300,7 +10300,7 @@ function flSocialScores(st){
   }else if(gen.ratioStart!=null||gen.kindness||ans.q2!=null){
     const parts=[];
     if(gen.ratioStart!=null)parts.push([0.6,gen.ratioStart]);
-    parts.push([0.25,gen.kindness?1:0]);
+    if(gen.kindness)parts.push([0.25,1]); // v1050 audit: lipsa premiului (2/clasa) nu e 0
     if(ans.q2!=null&&FL_SOCIAL_Q_SCORE.q2[ans.q2]!=null)
       parts.push([0.15,FL_SOCIAL_Q_SCORE.q2[ans.q2]]);
     const w=parts.reduce((a,p)=>a+p[0],0);
@@ -10424,6 +10424,7 @@ function flConfidenceScores(st,nowMs){
     put("INCREDERE","homework",cap(temaLog.length,6),temaLog.length,
       temaLog.length+" teme înregistrate în jurnal");
   }
+  ((st&&st.attendance)||[]).forEach(a=>{if(a)ev(ms(a.date))}); // v1050 audit
   const att=((st&&st.attendance)||[]).filter(a=>a&&a.type!=="individual"&&
     (a.status==="present"||a.status==="late"||a.status==="absent"));
   if(att.length>=4){
@@ -10832,6 +10833,7 @@ const FL_BRAIN_SKILLS=[
   home:"Oferiți timp și materiale pentru creat liber; întrebați „ce ai inventat azi?” și lăsați copilul să vă arate creația.",
   nodes:[[0,0.45,0.80,0.22,"M","P","mPFC medial (DMN)"],[0,0.60,-0.52,0.22,"M","P","PCC/precuneus medial (DMN)"],[-0.55,0.45,-0.45,0.17,"L","S","gir angular stâng (DMN)"],[0.55,0.45,-0.45,0.17,"R","S","gir angular drept (DMN)"],[-0.50,0.58,0.62,0.20,"L","P","dlPFC stâng (ECN)"],[0.50,0.58,0.62,0.20,"R","P","dlPFC drept (ECN)"],[-0.66,0.18,0.55,0.16,"L","S","frontal inferior stâng (ECN)"],[-0.60,0.02,0.34,0.16,"L","S","insulă anterioară stângă (saliență)"],[0.60,0.02,0.34,0.16,"R","S","insulă anterioară dreaptă (saliență)"],[0,0.42,0.40,0.16,"M","S","dACC medial (saliență)"]]}
 ];
+const FL_BRAIN_SUBTITLES={READING:"citește și înțelege",PRONUNCIATION:"aude și rostește sunetele",GRAMMAR:"construiește propoziții",VOCABULARY:"cuvinte și sensuri",WRITING:"scrie și compune",SPEAKING:"vorbește liber",ORTOGRAPHY:"scrie corect cuvintele",EMPATIE:"se gândește la celălalt",COOPERARE:"lucrează și înțelege împreună",REGLARE:"se calmează și se refocalizează",BUNATATE:"ajută și dăruiește",INCREDERE:"încearcă din nou",SIGURANTA:"vorbește fără teamă",CREATIVITATE:"creează și combină"};
 function flBrainSkill(k){return FL_BRAIN_SKILLS.find(s=>s.k===k)||null}
 function flBrainConfidence(r){
   if(!r||!r.n)return "fără date";
@@ -10918,7 +10920,7 @@ function flBrainStats(students,nowMs){
       r.evidence=a.evidence;r.n=a.n;r.lastSeen=a.lastSeen;
       r.sub=a.sub;r.categories=a.categories;r.paidItems=a.paidItems;
       r.examples=a.examples;
-      r.median=sorted.length?sorted[Math.floor(sorted.length/2)]:null;
+      r.median=sorted.length?(sorted.length%2?sorted[(sorted.length-1)/2]:Math.round((sorted[sorted.length/2-1]+sorted[sorted.length/2])/2)):null;
       r.range=sorted.length?[sorted[0],sorted[sorted.length-1]]:null;
       r.trend={recent:a.recent,prev:a.prev,
         arrow:a.recent-a.prev>=2?"↑":a.prev-a.recent>=2?"↓":"→"};
@@ -11140,9 +11142,9 @@ function flDigAccuracy(students,stats,nowMs){
       score:stats&&stats[sk.k]?stats[sk.k].score:null};
     // zone roll-up (fractional, discounted by overlap via M itself)
     Object.entries(FL_ZONE_MATRIX[sk.k]||{}).forEach(([z,m])=>{
-      const zz=out.zones[z]||(out.zones[z]={zone:z,nEff:0,weighted:0,skills:[]});
+      const zz=out.zones[z]||(out.zones[z]={zone:z,nEff:0,weighted:0,scoredNEff:0,skills:[]});
       zz.nEff+=m*nEff;
-      if(out.per[sk.k].score!=null)zz.weighted+=m*nEff*out.per[sk.k].score;
+      if(out.per[sk.k].score!=null){zz.weighted+=m*nEff*out.per[sk.k].score;zz.scoredNEff+=m*nEff}
       zz.skills.push(sk.k);
     });
     // hemisphere evidence strata from node tags (primary 2, secondary 1)
@@ -11154,7 +11156,7 @@ function flDigAccuracy(students,stats,nowMs){
       LI:flAccLI(eL,eR)};
   });
   Object.values(out.zones).forEach(z=>{
-    z.estimate=z.nEff>0&&z.weighted>0?Math.round(z.weighted/z.nEff):null;
+    z.estimate=z.scoredNEff>0?Math.round(z.weighted/z.scoredNEff):null; // v1050: numitor doar aptitudini cu scor
     z.nEff=Math.round(z.nEff*10)/10;
   });
   const ks=FL_BRAIN_SKILLS.map(s=>s.k);
@@ -11167,13 +11169,106 @@ function flDigAccuracy(students,stats,nowMs){
 }
 /*FL_ACC:END*/
 
+
+/*FL_CONN:START*/
+// v1050: connectivity between aptitudes = co-presence of MEASURED
+// evidence/activity, never neural connectivity, never causal.
+// Bridge(a,b)=HM(score_a,score_b)*sqrt(q_a*q_b)*co-presence,
+// q=e/(e+2) evidence sufficiency, co-presence=exp(-|t_a-t_b|/90d)
+// (0.7 declared when a date is unknown). One side unmeasured =>
+// pending (null), never zero. See DIG 2.0 §14 / case study 29 Dec.
+function flAptitudeScores(st,nowMs){
+  const now=typeof nowMs==="number"?nowMs:Date.now();const out={};
+  FL_BRAIN_SKILLS.forEach(sk=>out[sk.k]={k:sk.k,family:sk.family,score:null,evidence:0,lastSeen:0});
+  const ling={};
+  ((st&&st.gaps)||[]).forEach(g=>{if(!g)return;
+    const k=(typeof flMacroSkill==="function")?flMacroSkill(g):"ALTELE";
+    if(!out[k]||out[k].family!=="ling")return;
+    const r=ling[k]||(ling[k]={sum:0,n:0,ev:0,last:0});
+    const learned=["learned","closed","mastered"].includes(String(g.status||""));
+    const y=learned?100:(typeof g.mastery==="number"&&isFinite(g.mastery)?
+      Math.max(0,Math.min(100,g.mastery)):null);
+    if(y!=null){r.sum+=y;r.n++}
+    r.ev+=Array.isArray(g.evidence)?g.evidence.length:0;
+    const seen=Math.max(Date.parse(g.lastSeen||"")||0,Date.parse(g.learnedAt||"")||0,Date.parse(g.firstSeen||"")||0);
+    if(seen>r.last)r.last=seen;});
+  Object.entries(ling).forEach(([k,r])=>{out[k].score=r.n?Math.round(r.sum/r.n):null;
+    out[k].evidence=r.ev+r.n;out[k].lastSeen=r.last});
+  if(typeof flSocialScores==="function"){const sc=flSocialScores(st);
+    const at=st&&st.xm26&&st.xm26.socialSurvey&&st.xm26.socialSurvey.at;
+    const gen=(typeof flGenerosityStats==="function")?flGenerosityStats(st):{};
+    Object.keys(sc).forEach(k=>{if(out[k]){out[k].score=sc[k].score;
+      out[k].evidence=sc[k].evidence||0;
+      out[k].lastSeen=Math.max(Date.parse(at||"")||0,k==="BUNATATE"?(gen.lastAt||0):0)}})}
+  if(typeof flConfidenceScores==="function"){const sc=flConfidenceScores(st,now);
+    ["INCREDERE","SIGURANTA"].forEach(k=>{const v=sc[k];if(v){out[k].score=v.score;
+      out[k].evidence=v.evidence||0;out[k].lastSeen=v.lastSeen||0}})}
+  if(typeof flCreativityScores==="function"){const v=flCreativityScores(st,now);
+    if(v){out.CREATIVITATE.score=v.score;out.CREATIVITATE.evidence=v.evidence||0;
+      out.CREATIVITATE.lastSeen=v.lastSeen||0}}
+  return out;
+}
+function flBridgeStrength(a,b){
+  if(!a||!b||a.score==null||b.score==null)return null; // pending, nu zero
+  const hm=(a.score+b.score)>0?2*a.score*b.score/(a.score+b.score):0;
+  const qa=(a.evidence||0)/((a.evidence||0)+2),qb=(b.evidence||0)/((b.evidence||0)+2);
+  const co=(a.lastSeen&&b.lastSeen)?
+    Math.exp(-Math.abs(a.lastSeen-b.lastSeen)/(90*864e5)):0.7;
+  return Math.round(hm*Math.sqrt(qa*qb)*co);
+}
+function flConnectivity(st,nowMs){
+  const now=typeof nowMs==="number"?nowMs:Date.now();
+  const sc=flAptitudeScores(st,now);const bridges=[],pending=[];
+  const ks=FL_BRAIN_SKILLS.map(s=>s.k);
+  for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++){
+    const A=sc[ks[i]],B=sc[ks[j]],v=flBridgeStrength(A,B);
+    const cross=A.family!==B.family;
+    if(v==null){if(A.score!=null||B.score!=null)
+      pending.push({a:ks[i],b:ks[j],cross,measured:A.score!=null?ks[i]:ks[j],
+        waiting:A.score!=null?ks[j]:ks[i]});continue}
+    bridges.push({a:ks[i],b:ks[j],strength:v,cross,
+      scoreA:A.score,scoreB:B.score,evA:A.evidence,evB:B.evidence});}
+  bridges.sort((x,y)=>y.strength-x.strength);
+  const measured=ks.filter(k=>sc[k].score!=null);
+  const isolated=measured.filter(k=>!bridges.some(br=>
+    (br.a===k||br.b===k)&&br.strength>=20));
+  const density=bridges.length?Math.round(
+    bridges.reduce((a,b)=>a+b.strength,0)/bridges.length):null;
+  return{scores:sc,bridges,pending,isolated,measured,density,
+    strongest:bridges.slice(0,5),
+    crossDomain:bridges.filter(b=>b.cross).slice(0,3)};
+}
+function flClassConnectivity(students,nowMs){
+  const now=typeof nowMs==="number"?nowMs:Date.now();
+  const pool=(students||[]).filter(Boolean);const acc={};
+  pool.forEach(st=>{flConnectivity(st,now).bridges.forEach(br=>{
+    const key=br.a+"|"+br.b;const r=acc[key]||(acc[key]={a:br.a,b:br.b,cross:br.cross,vals:[]});
+    r.vals.push(br.strength)})});
+  const rows=Object.values(acc).map(r=>{const v=[...r.vals].sort((x,y)=>x-y);
+    const median=v.length%2?v[(v.length-1)/2]:
+      Math.round((v[v.length/2-1]+v[v.length/2])/2);
+    return{a:r.a,b:r.b,cross:r.cross,median,n:v.length,
+      sufficient:v.length>=3&&pool.length>0&&v.length/pool.length>=0.3}});
+  rows.sort((x,y)=>y.median-x.median);
+  return{pupils:pool.length,rows,strongest:rows.filter(r=>r.sufficient).slice(0,5)};
+}
+function flParentBridgeSentence(st,nowMs){
+  const c=flConnectivity(st,nowMs);const top=c.bridges[0];
+  if(!top||top.strength<45)return null;
+  const A=flBrainSkill(top.a),B=flBrainSkill(top.b);
+  if(!A||!B)return null;
+  return (A.short||A.label)+" și "+(B.short||B.label).toLowerCase()+
+    " se ajută una pe alta — semne frumoase, împreună.";
+}
+/*FL_CONN:END*/
+
 function FlBrainDocs({parentMode}){
   const h=React.createElement;
   const row=(s)=>h("div",{key:s.k,style:{borderTop:"1px solid #221D3A",padding:"9px 2px"}},
     h("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},
       h("span",{style:{width:14,height:14,borderRadius:4,flex:"none",
         background:s.family==="creative"?"linear-gradient(90deg,#F87171,#FACC15,#4ADE80,#38BDF8,#E879F9)":s.family==="ling"?s.color:"repeating-linear-gradient(45deg,"+s.color+"55 0 3px,transparent 3px 6px)",border:"2px solid "+s.color}}),
-      h("b",{style:{fontSize:13.5,color:"#fff"}},s.label),
+      h("b",{style:{fontSize:13.5,color:"#fff"}},s.label+" — "+(FL_BRAIN_SUBTITLES[s.k]||"")),
       h("span",{style:{fontSize:11,fontWeight:800,color:s.family==="ling"?"#7DD3FC":"#FDBA74"}},
         s.family==="ling"?"lingvistic · măsurat":s.family==="creative"?
           "producție creativă observabilă · încă adunăm semne sub prag":
@@ -11343,7 +11438,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
   const realClasses=(classes||[]).filter(c=>String(c.name).trim().toLowerCase()!=="test");
   const [clsId,setClsId]=React.useState("all");const [pupilId,setPupilId]=React.useState("all");
   const [sel,setSel]=React.useState(null);const [panel,setPanel]=React.useState(parentMode?null:"docs"); // compact: fără documentație
-  const [paused,setPaused]=React.useState(false);
+  const [paused,setPaused]=React.useState(false);const [showBridges,setShowBridges]=React.useState(false);
   const [showLabels,setShowLabels]=React.useState(()=>{try{return localStorage.getItem("fl-brain-labels")!=="0"}catch(e){return true}});
   const [domain,setDomain]=React.useState(()=>{try{
     const v=localStorage.getItem(parentMode?"fl-brain-domain-parent":"fl-brain-domain-teacher");
@@ -11499,6 +11594,17 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         ctx.beginPath();ctx.arc(q.x,q.y,2.6,0,7);
         ctx.fillStyle="#fff";ctx.fill();
       });
+      if(showBridges&&!parentMode&&typeof flConnectivity==="function"&&pool.length===1){
+        const conn=flConnectivity(pool[0]);
+        const anchor={};FL_BRAIN_SKILLS.forEach(sk=>{const n=sk.nodes.find(nn=>nn[4]!=="D")||sk.nodes[0];
+          anchor[sk.k]=project(n[0],n[1],n[2])});
+        conn.strongest.forEach(br=>{const A=anchor[br.a],B=anchor[br.b];if(!A||!B)return;
+          ctx.globalAlpha=0.25+0.55*Math.min(1,br.strength/70);
+          ctx.strokeStyle="#F5C542";ctx.lineWidth=1+br.strength/22;
+          ctx.beginPath();ctx.moveTo(A.x,A.y);
+          ctx.quadraticCurveTo((A.x+B.x)/2,(A.y+B.y)/2-42,B.x,B.y);ctx.stroke()});
+        ctx.globalAlpha=1;
+      }
       ctx.globalAlpha=1;
       if(showLabels){
         // v1038: floating aptitude words at each skill's primary node,
@@ -11559,7 +11665,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       ctx.globalAlpha=1;raf=requestAnimationFrame(draw);
     };
     draw();return()=>{alive=false;cancelAnimationFrame(raf)};
-  },[clsId,pupilId,sel,parentMode,showLabels,domain,student&&student.id,isCompact]);
+  },[clsId,pupilId,sel,parentMode,showLabels,domain,student&&student.id,isCompact,showBridges]);
   const pupils=(students||[]).filter(st=>clsId==="all"||st.classId===clsId);
   const selStyle={background:"#17122A",color:"#fff",border:"1px solid #2E2850",borderRadius:10,padding:"8px 10px",fontWeight:700};
   const btn=(id,label)=>h("button",{key:id,onClick:()=>setPanel(panel===id?null:id),
@@ -11654,10 +11760,34 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
             (FL_CREAT_MEDIA_RO[c]||c)+" "+n).join(" · ")||"—")+
           ". Oportunitate: "+(r.paidItems||0)+
           " articole creative plătite în selecție; creațiile gratuite nu penalizează lipsa punctelor."})()),
+    h("div",{style:{fontSize:12.5,color:"#FDE68A",lineHeight:1.7,marginTop:8}},h("b",{style:{color:"#fff"}},"🌉 Conectivitate: "),"poartă = ambele părți măsurate; o parte nemăsurată = punte în așteptare (nu zero). Incertitudine: puntea moștenește incertitudinea ambelor scoruri — la social 1 eveniment, deci punte orientativă. Nu e conectivitate cerebrală."),
     h("div",{style:{fontSize:12,color:"#FDBA74",lineHeight:1.65,marginTop:8}},
       "Instrumente viitoare (formule documentate în DIG 2.0 §11, fără cifre fabricate): calibrare vs rezultate viitoare (Brier/ECE), acord cu judecata profesorului (bias/MAE/κ), transfer pe itemi nevăzuți (Δ_transfer), stabilitate split-half (ICC), echitate/DIF pe subgrupuri. ",
       "Validare: înghețare săptămânală a estimărilor și predicția următoarelor 14 zile — pas următor, fără istoric inventat. Estimarea socială/emoțională rămâne din comportament, nu măsurătoare cerebrală."));
 
+  const connPool=pool.length===1?flConnectivity(pool[0]):null;
+  const connClass=pool.length>1?flClassConnectivity(pool):null;
+  const parentBridge=parentMode&&pool.length===1?flParentBridgeSentence(pool[0]):null;
+  const connPanel=h("div",{"data-fl":"connectivity-panel",style:{marginTop:12,fontSize:13,color:"#C7C8E0",lineHeight:1.7}},
+    h("div",null,h("b",{style:{color:"#fff"}},"🌉 Conectivitate între aptitudini — co-prezență a dovezilor măsurate, NU conectivitate cerebrală și NU cauzalitate. "),
+      "Punte = media armonică a scorurilor × suficiența dovezilor (e/(e+2)) × co-prezență în timp (90 de zile). O parte nemăsurată = punte în așteptare, niciodată zero. Ipoteză DIG de validat: puntea prezice câștiguri viitoare (transfer)?"),
+    connPool?h("div",null,
+      h("div",null,"Densitate rețea (media punților măsurate): ",h("b",{style:{color:"#F5C542"}},connPool.density==null?"—":connPool.density),
+        " · aptitudini măsurate: "+connPool.measured.length+"/14",
+        connPool.isolated.length?" · izolate (măsurate, punte maximă <20): "+connPool.isolated.map(k=>(flBrainSkill(k)||{}).short||k).join(", "):""),
+      connPool.strongest.map(br=>h("div",{key:br.a+br.b},
+        "🌉 ",h("b",{style:{color:"#fff"}},((flBrainSkill(br.a)||{}).short||br.a)+" ↔ "+((flBrainSkill(br.b)||{}).short||br.b)),
+        " punte "+br.strength+" (scoruri "+br.scoreA+"/"+br.scoreB+", dovezi "+br.evA+"/"+br.evB+")"+(br.cross?" · punte între domenii":""))),
+      connPool.pending.length?h("div",{style:{color:"#FDBA74"}},
+        "În așteptare (o parte nemăsurată): "+connPool.pending.slice(0,6).map(x=>
+          ((flBrainSkill(x.measured)||{}).short||x.measured)+" → așteaptă "+((flBrainSkill(x.waiting)||{}).short||x.waiting)).join(" · ")) :null,
+      h("button",{onClick:()=>setShowBridges(!showBridges),style:{marginTop:8,background:showBridges?"#2E2850":"#17122A",color:"#E8E6F5",border:"1px solid #3B3757",borderRadius:10,padding:"7px 11px",fontWeight:800,cursor:"pointer",fontSize:12.5}},
+        (showBridges?"Ascunde":"Arată")+" liniile punților pe creier")):
+    connClass?h("div",null,"Clasă — punți mediane (doar agregat, fără clasament): ",
+      connClass.strongest.length?connClass.strongest.map(r=>
+        ((flBrainSkill(r.a)||{}).short||r.a)+" ↔ "+((flBrainSkill(r.b)||{}).short||r.b)+
+        " mediană "+r.median+" ("+r.n+" elevi cu ambele părți măsurate)"+(r.cross?" · între domenii":"")).join(" · "):
+        "încă puține perechi cu ambele părți măsurate (poartă: ≥3 elevi și ≥30%)."):null);
   const noData=FL_BRAIN_SKILLS.filter(s=>s.mapped&&stats[s.k].score==null).map(s=>s.label);
   const coveragePanel=h("div",{style:{marginTop:12,fontSize:13,color:"#C7C8E0",lineHeight:1.7}},
     h("div",null,"Elevi în selecție: ",h("b",{style:{color:"#fff"}},stats._meta.pupils),
@@ -11720,6 +11850,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       ".fl-brain-parent .fl-brain-sel{width:100%;box-sizing:border-box}}"):null,
     h("div",{className:"fl-brain-title",style:{fontSize:16,fontWeight:900,color:"#fff",marginBottom:6}},title),
     h("div",{className:"fl-brain-subtitle",style:{fontSize:12.5,color:"#A5A2C0",lineHeight:1.6,marginBottom:10}},subtitle),
+    parentBridge?h("div",{"data-fl":"parent-bridge",style:{fontSize:13.5,color:"#FDE68A",fontWeight:800,margin:"0 0 10px"}},"🌉 "+parentBridge):null,
     h("div",{"data-fl":parentMode?"parent-domain-switch":"teacher-domain-switch",className:"fl-brain-switch",
       style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}},
       (parentMode?FL_DOMAIN_SWITCH_PARENT:FL_DOMAIN_SWITCH_TEACHER).map(o=>
@@ -11942,6 +12073,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
             parentMode?flBrainParentBand(s,r)
               :r.score==null?(s.family==="ling"?"fără date":"încă adunăm semne")
               :r.score+"% · "+r.stage),
+          parentMode?null:h("div",{style:{fontSize:11.5,color:"#C7C8E0",fontWeight:700}},FL_BRAIN_SUBTITLES[s.k]||""),
           parentMode?null:h("div",{style:{fontSize:11,color:"#8A86A8",fontStyle:"italic",lineHeight:1.45}},s.region),
           isCompact?null:s.family==="ling"?h("div",{style:{fontSize:11.5,color:"#A5A2C0"}},
             r.open+r.review+" de exersat · "+r.learned+" învățate"):
@@ -11955,11 +12087,12 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}},
       isCompact?null:parentMode?btn("docs","📖 Ce înseamnă culorile? Documentație"):
         [btn("accuracy","📊 Acuratețe măsurători"),btn("digacc","🎯 Acuratețe DIG"),btn("coverage","🗂️ Acoperire & surse"),
-         btn("docs","🧠 Documentație creier & funcții"),btn("palette","🎨 Paletă & familii")]),
+         btn("docs","🧠 Documentație creier & funcții"),btn("palette","🎨 Paletă & familii"),btn("conn","🌉 Conectivitate între aptitudini")]),
     panel==="accuracy"&&!parentMode?accuracyPanel:null,
     panel==="digacc"&&!parentMode?digAccPanel:null,
     panel==="coverage"&&!parentMode?coveragePanel:null,
     panel==="palette"&&!parentMode?palettePanel:null,
+    panel==="conn"&&!parentMode?connPanel:null,
     panel==="docs"&&!isCompact?h("div",{style:{marginTop:12}},h(FlBrainDocs,{parentMode})):null);
 }
 
@@ -31742,6 +31875,7 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
   const pool=React.useMemo(()=>(students||[]).filter(st=>cls&&st.classId===cls.id),[students,cls&&cls.id]);
   const brain=React.useMemo(()=>flClassBrainPriority(pool),[pool]);
   const socialAgg=React.useMemo(()=>flClassSocialAggregate(pool),[pool]);
+  const classConn=React.useMemo(()=>(typeof flClassConnectivity==="function"?flClassConnectivity(pool):{strongest:[]}),[pool]);
   const [mode,setMode]=React.useState("teach"); // teach | social, zoom preserved
   const risk=React.useMemo(()=>flClassAtRisk(pool),[pool]);
   const [sel,setSel]=React.useState(null);
@@ -32097,6 +32231,13 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
             :"semne puține — "+socOf[sel].measured+" din "+socialAgg.pupils+
               " elevi măsurați; încă adunăm semne",
           h("div",null,socOf[sel].opportunity)),
+        mode==="social"&&h("div",{"data-fl":"class-connectivity",style:{marginTop:8,fontSize:12.5,color:"#C7C8E0",lineHeight:1.65}},
+          h("b",{style:{color:"#F5C542"}},"🌉 Punți mediane ale clasei "),
+          "(co-prezență a dovezilor, nu conectivitate cerebrală; doar agregat): ",
+          classConn.strongest.length?classConn.strongest.map(r=>
+            ((flBrainSkill(r.a)||{}).short||r.a)+" ↔ "+((flBrainSkill(r.b)||{}).short||r.b)+
+            " "+r.median+" ("+r.n+" elevi)").join(" · "):
+            "încă puține perechi cu ambele părți măsurate."),
         mode==="teach"&&selRow&&h("div",{style:{marginTop:6}},
           h("div",{style:{fontSize:12,fontWeight:900,color:"#C4B5FD",marginBottom:6}},
             "ELEVI CU LACUNE LA ",selRow.short.toUpperCase()),
@@ -33137,7 +33278,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.022";
+const APP_VERSION="v3.023";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

@@ -10368,7 +10368,7 @@ function flConfSurveyDue(st,nowMs){
 }
 function flConfParentWording(k,r){
   if(!r||r.score==null)
-    return "Încă strângem semne — zona rămâne nemapată, fără grabă.";
+    return "Încă adunăm semne — fără grabă, fiecare încercare contează.";
   const arrow=r.trend&&r.trend.arrow;
   if(k==="INCREDERE"){
     if(arrow==="↑")return "Semne de încredere și perseverență, în creștere.";
@@ -10513,72 +10513,74 @@ function flConfidenceScores(st,nowMs){
 
 
 const FL_BRAIN_GREYS={base:"#3B3757",lacuna:"#7C7A8C",ash:"#B8B4C8",unmapped:"#0B0B12"};
+const FL_BRAIN_LEGEND="Culoarea = domeniul, nu emisfera. Majoritatea rețelelor folosesc ambele emisfere + linia mediană.";
+const FL_BRAIN_OVERLAP="Aceleași zone ajută la mai multe aptitudini. Culorile arată ce ai exersat, nu o scanare a creierului.";
 const FL_BRAIN_SKILLS=[
  {k:"READING",label:"📖 Citire",short:"Citire",family:"ling",color:"#38BDF8",mapped:true,
-  region:"occipitotemporal stâng (VWFA) + temporal posterior stâng + frontal inferior",
+  region:"occipitotemporal ventral stâng (VWFA/fuziform) + parietal inferior stâng (sunet-literă) + frontal inferior posterior stâng; secundar temporal mijlociu/fuziform anterior stâng",
   fn:"Recunoașterea cuvintelor scrise și legarea lor de sunete și sens.",
   home:"Citiți împreună 5 minute și lăsați copilul să citească cuvintele cunoscute.",
-  nodes:[[-0.55,-0.30,-0.55,0.28],[-0.78,0.05,-0.35,0.24],[-0.62,0.15,0.62,0.20]]},
+  nodes:[[-0.55,-0.30,-0.55,0.28,"L","P","VWFA/fuziform stâng"],[-0.72,0.30,-0.42,0.22,"L","P","parietal inferior stâng"],[-0.64,0.12,0.62,0.20,"L","P","frontal inferior posterior stâng"],[-0.80,-0.08,-0.25,0.18,"L","S","temporal mijlociu stâng"]]},
  {k:"PRONUNCIATION",label:"🔊 Pronunție",short:"Pronunție",family:"ling",color:"#2DD4BF",mapped:true,
-  region:"auditiv bilateral (temporal superior) + interfață temporal-parietală stângă (Spt) + premotor ventral",
+  region:"temporal superior auditiv bilateral + interfață Spt stângă + premotor ventral/frontal inferior posterior stâng (flux dorsal dominant stâng); secundar supramarginal stâng",
   fn:"Auzierea și producerea sunetelor englezești, accent și intonație de bază.",
   home:"Repetați împreună cuvinte scurte, ca un joc de ecou.",
-  nodes:[[-0.85,0.02,-0.05,0.24],[0.85,0.02,-0.05,0.24],[-0.72,0.28,-0.38,0.18],[-0.70,0.35,0.45,0.18]]},
+  nodes:[[-0.85,0.02,-0.05,0.24,"L","P","temporal superior stâng"],[0.85,0.02,-0.05,0.24,"R","P","temporal superior drept"],[-0.72,0.28,-0.38,0.18,"L","P","Spt stâng"],[-0.68,0.34,0.48,0.18,"L","P","premotor ventral stâng"],[-0.74,0.42,-0.30,0.15,"L","S","supramarginal stâng"]]},
  {k:"GRAMMAR",label:"📐 Gramatică",short:"Gramatică",family:"ling",color:"#818CF8",mapped:true,
-  region:"frontal inferior stâng (Broca, BA44/45) + temporal mijlociu posterior",
+  region:"frontal inferior stâng BA44 + șanț/giro temporal superior posterior stâng (pSTS/STG); secundar BA45, șanț frontal inferior/insula, pre-SMA medial",
   fn:"Construirea propozițiilor corecte: timpuri, acord, ordinea cuvintelor.",
   home:"Faceți propoziții scurte despre ziua copilului, cu aceeași structură.",
-  nodes:[[-0.66,0.10,0.66,0.26],[-0.80,-0.05,-0.30,0.22]]},
+  nodes:[[-0.66,0.10,0.66,0.26,"L","P","BA44 stâng"],[-0.82,0.02,-0.38,0.22,"L","P","pSTS/STG stâng"],[-0.60,-0.05,0.78,0.16,"L","S","BA45 stâng"],[0,0.66,0.42,0.15,"M","S","pre-SMA medial"]]},
  {k:"VOCABULARY",label:"📚 Vocabular",short:"Vocabular",family:"ling",color:"#4ADE80",mapped:true,
-  region:"rețea semantică: temporal anterior stâng (hub) + temporal mijlociu posterior + gir angular",
+  region:"hub semantic temporal anterior bilateral + temporal mijlociu posterior stâng + frontal inferior ventral stâng (control semantic); secundar gir angular stâng",
   fn:"Cuvintele cunoscute și sensurile lor, legate între ele ca o rețea.",
   home:"Numiți obiecte din casă în engleză, câte 3 pe zi.",
-  nodes:[[-0.62,-0.35,0.45,0.24],[-0.82,-0.15,-0.20,0.22],[-0.55,0.45,-0.45,0.20]]},
+  nodes:[[-0.62,-0.35,0.45,0.22,"L","P","temporal anterior stâng"],[0.62,-0.35,0.45,0.22,"R","P","temporal anterior drept"],[-0.82,-0.15,-0.20,0.20,"L","P","temporal mijlociu posterior stâng"],[-0.58,-0.12,0.78,0.18,"L","P","frontal inferior ventral stâng"],[-0.55,0.45,-0.45,0.16,"L","S","gir angular stâng"]]},
  {k:"WRITING",label:"✍️ Scriere",short:"Scriere",family:"ling",color:"#A3E635",mapped:true,
-  region:"aria Exner (frontal mijlociu posterior stâng) + parietal superior (IPS) + motor mână",
+  region:"aria Exner stângă + șanț intraparietal/parietal superior stâng + fuziform/temporal inferior stâng (ortografie centrală); secundar frontal inferior stâng, cerebel drept, motor mână contralateral",
   fn:"Scrierea de mână și compunerea de propoziții și texte scurte.",
   home:"O propoziție scrisă pe zi, despre orice îi place copilului.",
-  nodes:[[-0.45,0.62,0.35,0.20],[-0.48,0.62,-0.35,0.22],[-0.55,0.72,0.05,0.18]]},
+  nodes:[[-0.45,0.62,0.35,0.20,"L","P","Exner stâng"],[-0.48,0.62,-0.35,0.22,"L","P","IPS/parietal superior stâng"],[-0.55,-0.32,-0.48,0.20,"L","P","fuziform stâng"],[-0.62,0.12,0.62,0.16,"L","S","frontal inferior stâng"],[0.34,-0.62,-0.62,0.18,"R","S","cerebel drept"]]},
  {k:"SPEAKING",label:"🗣️ Vorbire",short:"Vorbire",family:"ling",color:"#22D3EE",mapped:true,
-  region:"Broca + motor ventral + arie motorie suplimentară (SMA) + prozodie în frontal inferior drept",
+  region:"premotor ventral/motor stâng + insulă anterioară stângă + SMA/pre-SMA medial; secundar Spt stâng (feedback), ganglioni bazali/cerebel (profund, schematic), prozodie: temporal superior drept + frontal inferior bilateral",
   fn:"Vorbirea liberă: planificarea și rostirea mesajului, cu ritm și intonație.",
   home:"Întrebări simple în engleză la masă, cu răspunsuri scurte acceptate cu bucurie.",
-  nodes:[[-0.62,0.28,0.58,0.24],[-0.78,0.42,0.28,0.20],[-0.18,0.72,0.35,0.18],[0.66,0.18,0.58,0.20]]},
+  nodes:[[-0.70,0.38,0.42,0.22,"L","P","premotor/motor ventral stâng"],[-0.60,0.02,0.34,0.18,"L","P","insulă anterioară stângă"],[0,0.72,0.30,0.18,"M","P","SMA medial"],[-0.72,0.28,-0.38,0.16,"L","S","Spt stâng (feedback)"],[0.85,0.02,-0.05,0.18,"R","S","temporal superior drept (prozodie)"],[0.62,0.12,0.62,0.16,"R","S","frontal inferior drept (prozodie)"],[-0.30,-0.05,0.10,0.14,"D","S","ganglioni bazali (profund)"]]},
  {k:"ORTOGRAPHY",label:"🔤 Ortografie",short:"Ortografie",family:"ling",color:"#93C5FD",mapped:true,
-  region:"parietal inferior stâng (angular/IPS) + fuziform ortografic + Exner",
+  region:"fuziform/VWFA stâng + IPS posterior stâng + frontal inferior stâng; secundar Exner stâng. Se suprapune cu citirea și scrierea — aceeași zonă, dovezi împărțite fracționar, nu dublu-punctate",
   fn:"Scrierea corectă a cuvintelor: litere, tipare, dictare.",
   home:"Dictare-joc de 5 cuvinte cunoscute, fără presiune.",
-  nodes:[[-0.55,0.48,-0.42,0.22],[-0.52,-0.32,-0.48,0.20],[-0.45,0.60,0.32,0.16]]},
- {k:"EMPATIE",label:"❤️ Empatie",short:"Empatie",family:"social",color:"#F87171",mapped:false,
-  region:"joncțiune temporo-parietală dreaptă (TPJ) + prefrontal medial + precuneus",
-  fn:"Înțelegerea a ce simte și gândește celălalt. Aptitudine socială — măsurată doar din sondajul Secret Santa (1 eveniment, încredere scăzută).",
+  nodes:[[-0.55,-0.32,-0.48,0.22,"L","P","fuziform/VWFA stâng"],[-0.52,0.55,-0.42,0.20,"L","P","IPS posterior stâng"],[-0.62,0.12,0.62,0.18,"L","P","frontal inferior stâng"],[-0.45,0.62,0.35,0.15,"L","S","Exner stâng"]]},
+ {k:"EMPATIE",label:"❤️ Semne recente de empatie",short:"Empatie",family:"social",color:"#F87171",mapped:false,
+  region:"insulă anterioară bilateral + cingulat anterior/mijlociu (aMCC/dACC) medial + frontal inferior/supramarginal stâng; secundar dmPFC medial, precuneus medial",
+  fn:"Semne recente, în ultimele săptămâni, de observare a ce simte celălalt — din răspunsuri și comportament, nu o trăsătură a copilului.",
   home:"Vorbiți despre cum s-au simțit personajele din povești.",
-  nodes:[[0.72,0.35,-0.45,0.24],[0.15,0.45,0.78,0.22],[0.18,0.62,-0.55,0.20]]},
- {k:"COOPERARE",label:"🤝 Cooperare",short:"Cooperare",family:"social",color:"#C084FC",mapped:false,
-  region:"prefrontal medial + joncțiune temporo-parietală stângă",
-  fn:"Lucrul împreună, pe rând, cu reguli împărtășite. Aptitudine socială — măsurată doar din sondajul Secret Santa (1 eveniment, încredere scăzută).",
+  nodes:[[-0.60,0.02,0.34,0.22,"L","P","insulă anterioară stângă"],[0.60,0.02,0.34,0.22,"R","P","insulă anterioară dreaptă"],[0,0.38,0.45,0.20,"M","P","aMCC/dACC medial"],[-0.66,0.18,0.55,0.18,"L","P","frontal inferior/supramarginal stâng"],[0,0.55,0.72,0.16,"M","S","dmPFC medial"],[0,0.62,-0.55,0.16,"M","S","precuneus medial"]]},
+ {k:"COOPERARE",label:"🤝 Semne recente de cooperare",short:"Cooperare",family:"social",color:"#C084FC",mapped:false,
+  region:"dmPFC/mPFC medial + joncțiune temporo-parietală bilateral (ponderată dreapta) + precuneus/PCC medial; secundar vmPFC/striat ventral (valoare), dlPFC (norme)",
+  fn:"Semne recente, în ultimele săptămâni, de lucru împreună și înțelegere a celuilalt — comportament în context, nu trăsătură.",
   home:"Jocuri pe rând, cu reguli spuse cu voce tare.",
-  nodes:[[-0.15,0.50,0.78,0.22],[-0.72,0.35,-0.45,0.22]]},
- {k:"REGLARE",label:"🌈 Reglare emoțională",short:"Reglare",family:"social",color:"#F472B6",mapped:false,
-  region:"prefrontal ventromedial + cingulat anterior (ACC)",
-  fn:"Calmarea și gestionarea emoțiilor în timpul învățării. Aptitudine socială — măsurată doar din sondajul Secret Santa (1 eveniment, încredere scăzută).",
+  nodes:[[0,0.52,0.75,0.22,"M","P","dmPFC/mPFC medial"],[0.72,0.35,-0.45,0.24,"R","P","TPJ drept"],[-0.72,0.35,-0.45,0.20,"L","P","TPJ stâng"],[0,0.60,-0.52,0.20,"M","P","precuneus/PCC medial"],[0,-0.28,0.75,0.16,"M","S","vmPFC medial"],[-0.52,0.55,0.65,0.16,"L","S","dlPFC stâng"]]},
+ {k:"REGLARE",label:"🌈 Semne recente de calmare și refocalizare",short:"Reglare",family:"social",color:"#F472B6",mapped:false,
+  region:"prefrontal ventrolateral/dorsolateral bilateral + dmPFC/parietal medial (control); țintă amigdala (profund, schematic); secundar vmPFC/cingulat rostral medial doar pentru învățarea siguranței",
+  fn:"Semne recente, în ultimele săptămâni, de calmare și refocalizare în timpul învățării — strategie în context, nu trăsătură.",
   home:"Numiți emoția înainte de a o rezolva: „ești frustrat, e în regulă”.",
-  nodes:[[0.12,-0.25,0.80,0.22],[0.10,0.35,0.55,0.18]]},
- {k:"BUNATATE",label:"💛 Bunătate",short:"Bunătate",family:"social",color:"#FB923C",mapped:false,
-  region:"prefrontal ventromedial + gir angular drept",
-  fn:"Gesturi de ajutor și generozitate față de colegi. Aptitudine socială — din generozitatea relativă la ce avea copilul, premiu și emoția dăruirii (1 eveniment, încredere scăzută).",
+  nodes:[[-0.62,0.25,0.72,0.22,"L","P","vlPFC stâng"],[0.62,0.25,0.72,0.22,"R","P","vlPFC drept"],[-0.50,0.58,0.62,0.20,"L","P","dlPFC stâng"],[0.50,0.58,0.62,0.20,"R","P","dlPFC drept"],[0,0.55,0.72,0.16,"M","P","dmPFC medial"],[-0.28,-0.18,0.28,0.14,"D","S","amigdala stângă (profund)"],[0.28,-0.18,0.28,0.14,"D","S","amigdala dreaptă (profund)"],[0,-0.25,0.78,0.15,"M","S","vmPFC/cingulat rostral medial"]]},
+ {k:"BUNATATE",label:"💛 Semne recente de ajutor și dăruire",short:"Bunătate",family:"social",color:"#FB923C",mapped:false,
+  region:"vmPFC medial + dlPFC + cingulat mijlociu (MCC) medial + PCC dorsal medial; secundar striat ventral (profund, schematic), TPJ (conectivitate)",
+  fn:"Semne recente, în ultimele săptămâni, de ajutor și dăruire — din generozitatea relativă la ce avea copilul, premiu și emoția dăruirii. Comportament, nu virtute măsurată.",
   home:"Remarcați și numiți gesturile bune, pe loc.",
-  nodes:[[-0.12,-0.28,0.78,0.20],[0.55,0.45,-0.45,0.20]]},
- {k:"INCREDERE",label:"🌟 Încredere în sine",short:"Încredere",family:"affect",color:"#FACC15",mapped:false,
-  region:"prefrontal ventromedial + striat ventral (schematic, medial/ventral)",
-  fn:"Siguranță interioară (personalitate/caracter), citită doar din semne observabile: perseverență după scor slab, exersare după lacună, angajamente ținute, regularitate, revenire constantă, curaj vocal, ajutor și dăruire. Semne, nu verdict de caracter — profesorul interpretează cu cunoașterea copilului.",
+  nodes:[[0,-0.28,0.78,0.22,"M","P","vmPFC medial"],[-0.52,0.55,0.65,0.20,"L","P","dlPFC stâng"],[0,0.42,0.25,0.18,"M","P","MCC medial"],[0,0.55,-0.45,0.18,"M","P","PCC dorsal medial"],[0.24,-0.15,0.35,0.14,"D","S","striat ventral (profund)"],[0.72,0.35,-0.45,0.15,"R","S","TPJ drept (conectivitate)"]]},
+ {k:"INCREDERE",label:"🌟 Semne recente de încredere și încercare din nou",short:"Încredere",family:"affect",color:"#FACC15",mapped:false,
+  region:"prefrontal rostromedial/cingulat dorsal medial + vmPFC medial; secundar striat ventral/caudat bilateral (profund, schematic), dmPFC medial, PCC/precuneus medial, prefrontal lateral",
+  fn:"Semne recente, în ultimele săptămâni, de încredere și încercare din nou: perseverență după scor slab, exersare, angajamente ținute, regularitate, revenire, curaj vocal, dăruire. Semne observabile, nu verdict de caracter — profesorul interpretează cu cunoașterea copilului.",
   home:"Lăudați încercarea și perseverența, nu doar rezultatul: „ai încercat din nou, asta contează”.",
-  nodes:[[0.05,-0.30,0.72,0.20],[0.28,-0.18,0.35,0.18],[-0.28,-0.18,0.35,0.16]]},
- {k:"SIGURANTA",label:"🕊️ Siguranță în vorbire",short:"Siguranță",family:"affect",color:"#FFB4A2",mapped:false,
-  region:"insulă + cingulat anterior (ACC), schematic medial",
-  fn:"Ușurința de a vorbi engleză: frecvența și lungimea vorbirii trimise, stabilitatea citirii, vorbirea recunoscută de ASR și răspunsul copilului la sondajul scurt. Stare în învățare, nu trăsătură.",
+  nodes:[[0,0.30,0.85,0.22,"M","P","rmPFC/dACC medial"],[0,-0.28,0.78,0.20,"M","P","vmPFC medial"],[-0.24,-0.12,0.38,0.15,"D","S","striat ventral/caudat stâng (profund)"],[0.24,-0.12,0.38,0.15,"D","S","striat ventral/caudat drept (profund)"],[0,0.55,0.72,0.16,"M","S","dmPFC medial"],[0,0.60,-0.52,0.16,"M","S","PCC/precuneus medial"],[-0.52,0.55,0.65,0.15,"L","S","prefrontal lateral stâng"]]},
+ {k:"SIGURANTA",label:"🕊️ Semne recente de siguranță la vorbit",short:"Siguranță",family:"affect",color:"#FFB4A2",mapped:false,
+  region:"amigdala bilateral (profund, schematic) + insulă anterioară bilateral + cingulat dorsal/dmPFC medial; secundar BNST/PAG (profund, schematic), vmPFC/cingulat rostral medial și prefrontal lateral (siguranță/reglare)",
+  fn:"Semne recente, în ultimele săptămâni, că vorbitul englezei se simte sigur: vorbire trimisă, stabilitatea citirii, răspunsul copilului. Stare și condiții care ajută, niciodată deficit al copilului.",
   home:"Încurajați vorbitul scurt și des, fără corectare la fiecare cuvânt; sărbătoriți încercările.",
-  nodes:[[0.62,0.05,0.30,0.20],[0.08,0.38,0.52,0.18],[-0.62,0.05,0.30,0.16]]}
+  nodes:[[-0.28,-0.18,0.28,0.16,"D","P","amigdala stângă (profund)"],[0.28,-0.18,0.28,0.16,"D","P","amigdala dreaptă (profund)"],[-0.60,0.02,0.34,0.20,"L","P","insulă anterioară stângă"],[0.60,0.02,0.34,0.20,"R","P","insulă anterioară dreaptă"],[0,0.45,0.55,0.18,"M","P","dACC/dmPFC medial"],[0,-0.05,0.05,0.12,"D","S","BNST/PAG (profund, schematic)"],[0,-0.25,0.78,0.15,"M","S","vmPFC/cingulat rostral medial"],[-0.52,0.55,0.65,0.15,"L","S","prefrontal lateral stâng"]]}
 ];
 function flBrainSkill(k){return FL_BRAIN_SKILLS.find(s=>s.k===k)||null}
 function flBrainConfidence(r){
@@ -10650,10 +10652,10 @@ function flBrainStats(students,nowMs){
       r.sub=a.sub;
       r.trend={recent:a.recent,prev:a.prev,
         arrow:a.recent-a.prev>=2?"↑":a.prev-a.recent>=2?"↓":"→"};
-      r.confidence=r.score==null?"nemapat":
+      r.confidence=r.score==null?"adunăm semne":
         (a.conf["bună"]&&a.conf["bună"]>=a.n/2?"bună":
          (a.conf["medie"]||a.conf["bună"])?"medie":"scăzută");
-      r.stage=r.score==null?"nemapat încă":
+      r.stage=r.score==null?"încă adunăm semne":
         r.trend.arrow+" "+(r.trend.arrow==="↑"?"în creștere":
           r.trend.arrow==="↓"?"de încurajat":"stabil")+" · încredere "+r.confidence;
       out._meta.affect[s.k]={measured:a.n,evidence:r.evidence};
@@ -10661,8 +10663,8 @@ function flBrainStats(students,nowMs){
       const a=socAgg[s.k];
       r.score=a?Math.round(a.sum/a.n):null;
       r.evidence=a?a.evidence:0;r.n=a?a.n:0;
-      r.stage=r.score==null?"nemapat încă":"1 eveniment · încredere scăzută";
-      r.confidence=r.score==null?"nemapat":"scăzută";
+      r.stage=r.score==null?"încă adunăm semne":"semne recente · 1 eveniment · încredere scăzută";
+      r.confidence=r.score==null?"adunăm semne":"scăzută";
       out._meta.social[s.k]={measured:a?a.n:0,evidence:r.evidence};
     }else{
       r.score=r.masteryN===0?null:Math.round(r.masterySum/r.masteryN);
@@ -10676,34 +10678,223 @@ function flBrainDate(ms){
   if(!ms)return "—";
   try{return new Date(ms).toLocaleDateString("ro-RO",{day:"numeric",month:"short",year:"numeric"})}catch(e){return "—"}
 }
+
+/*FL_ACC:START*/
+// v1042: DIG accuracy parameters (research 29 Dec §3). Estimates with
+// uncertainty, per aptitude x zone x hemisphere. Zone/hemisphere are
+// reporting strata from the published fractional matrix M, NOT measured
+// brain quantities. Thresholds are proposals needing local validation.
+const FL_ACC_HALFLIFE={PRONUNCIATION:45,VOCABULARY:45,GRAMMAR:60,READING:60,
+  WRITING:60,SPEAKING:45,ORTOGRAPHY:60,EMPATIE:21,COOPERARE:21,REGLARE:21,
+  BUNATATE:21,INCREDERE:30,SIGURANTA:21};
+// Fractional skill->zone matrix M: rows sum to 1 (no double-counting).
+const FL_ZONE_MATRIX={
+ READING:{"VWFA/fuziform":0.4,"parietal inferior/IPS":0.25,"frontal inferior":0.2,"temporal posterior":0.15},
+ PRONUNCIATION:{"temporal superior auditiv":0.4,"Spt":0.25,"premotor/motor":0.25,"parietal inferior/IPS":0.1},
+ GRAMMAR:{"frontal inferior":0.5,"temporal posterior":0.35,"SMA/pre-SMA":0.15},
+ VOCABULARY:{"temporal anterior":0.45,"temporal posterior":0.25,"frontal inferior":0.2,"parietal inferior/IPS":0.1},
+ WRITING:{"Exner":0.3,"parietal inferior/IPS":0.25,"VWFA/fuziform":0.25,"frontal inferior":0.1,"cerebel":0.1},
+ SPEAKING:{"premotor/motor":0.35,"insula anterioara":0.2,"SMA/pre-SMA":0.15,"Spt":0.1,"temporal superior auditiv":0.1,"ganglioni bazali":0.1},
+ ORTOGRAPHY:{"VWFA/fuziform":0.4,"parietal inferior/IPS":0.3,"frontal inferior":0.2,"Exner":0.1},
+ EMPATIE:{"insula anterioara":0.4,"cingulat (aMCC/dACC)":0.25,"frontal inferior":0.2,"dmPFC/mPFC":0.075,"precuneus/PCC":0.075},
+ COOPERARE:{"dmPFC/mPFC":0.3,"TPJ":0.35,"precuneus/PCC":0.2,"vmPFC":0.075,"dlPFC":0.075},
+ REGLARE:{"vlPFC":0.35,"dlPFC":0.3,"dmPFC/mPFC":0.15,"amigdala":0.1,"vmPFC":0.1},
+ BUNATATE:{"vmPFC":0.35,"dlPFC":0.25,"cingulat (aMCC/dACC)":0.15,"precuneus/PCC":0.15,"striat ventral":0.05,"TPJ":0.05},
+ INCREDERE:{"rmPFC/dACC":0.3,"vmPFC":0.25,"striat ventral":0.15,"dmPFC/mPFC":0.1,"precuneus/PCC":0.1,"dlPFC":0.1},
+ SIGURANTA:{"amigdala":0.3,"insula anterioara":0.3,"cingulat (aMCC/dACC)":0.15,"BNST/PAG":0.05,"vmPFC":0.1,"dlPFC":0.1}};
+function flAccRecencyWeight(ageDays,halfLife){
+  if(ageDays==null||!isFinite(ageDays))return 0.5; // unknown date: half weight, declared
+  return Math.pow(0.5,Math.max(0,ageDays)/halfLife);
+}
+function flAccNeff(weights){
+  const sw=weights.reduce((a,w)=>a+w,0),sw2=weights.reduce((a,w)=>a+w*w,0);
+  return sw2>0?sw*sw/sw2:0;
+}
+function flAccShannon(counts){
+  const vals=Object.values(counts||{}).filter(v=>v>0);
+  const tot=vals.reduce((a,v)=>a+v,0);
+  if(!tot||vals.length<2)return{diversity:0,sources:vals.length};
+  let H=0;vals.forEach(v=>{const q=v/tot;H-=q*Math.log(q)});
+  return{diversity:H/Math.log(vals.length),sources:vals.length};
+}
+function flAccBetaInc(x,a,b){ // regularised incomplete beta (continued fraction)
+  if(x<=0)return 0;if(x>=1)return 1;
+  const betacf=(a,b,x)=>{const MAXIT=200,EPS=3e-12,FPMIN=1e-300;
+    let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;
+    if(Math.abs(d)<FPMIN)d=FPMIN;d=1/d;let h=d;
+    for(let m=1;m<=MAXIT;m++){const m2=2*m;
+      let aa=m*(b-m)*x/((qam+m2)*(a+m2));
+      d=1+aa*d;if(Math.abs(d)<FPMIN)d=FPMIN;
+      c=1+aa/c;if(Math.abs(c)<FPMIN)c=FPMIN;d=1/d;h*=d*c;
+      aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));
+      d=1+aa*d;if(Math.abs(d)<FPMIN)d=FPMIN;
+      c=1+aa/c;if(Math.abs(c)<FPMIN)c=FPMIN;d=1/d;
+      const del=d*c;h*=del;if(Math.abs(del-1)<EPS)break}
+    return h};
+  const lgamma=z=>{const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,
+    771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,
+    9.9843695780195716e-6,1.5056327351493116e-7];
+    if(z<0.5)return Math.log(Math.PI/Math.sin(Math.PI*z))-lgamma(1-z);
+    z-=1;let x=c[0];for(let i=1;i<9;i++)x+=c[i]/(z+i);
+    const t=z+7.5;return 0.5*Math.log(2*Math.PI)+(z+0.5)*Math.log(t)-t+Math.log(x)};
+  const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));
+  if(x<(a+1)/(a+b+2))return bt*betacf(a,b,x)/a;
+  return 1-bt*betacf(b,a,1-x)/b;
+}
+function flAccBetaQuantile(q,a,b){
+  let lo=0,hi=1;
+  for(let i=0;i<60;i++){const mid=(lo+hi)/2;
+    if(flAccBetaInc(mid,a,b)<q)lo=mid;else hi=mid}
+  return (lo+hi)/2;
+}
+// 80% credible interval, weak prior a=b=2, outcome y in [0,1], weights w.
+function flAccInterval(events){
+  let sw=0,sy=0;(events||[]).forEach(e=>{sw+=e.w;sy+=e.w*e.y});
+  const a=2+sy,b=2+(sw-sy);
+  const lo=flAccBetaQuantile(0.10,a,b),hi=flAccBetaQuantile(0.90,a,b);
+  return{lo:Math.round(100*lo),hi:Math.round(100*hi),
+    width:Math.round(100*(hi-lo)),mean:Math.round(100*a/(a+b))};
+}
+function flAccOverlap(k1,k2){ // Jaccard over fractional zone rows
+  const A=FL_ZONE_MATRIX[k1]||{},B=FL_ZONE_MATRIX[k2]||{};
+  const zones=new Set([...Object.keys(A),...Object.keys(B)]);
+  let mn=0,mx=0;zones.forEach(z=>{mn+=Math.min(A[z]||0,B[z]||0);
+    mx+=Math.max(A[z]||0,B[z]||0)});
+  return mx>0?mn/mx:0;
+}
+function flAccLI(eL,eR){ // evidence lateralisation index, medial/deep excluded
+  return (eL+eR)>0?(eL-eR)/(eL+eR):null;
+}
+function flAccGate(family,nEff,sessions){
+  if(family==="ling")return nEff>=8?"numeric":nEff>=3?"band-only":"adunăm semne";
+  return (nEff>=12&&sessions>=3)?"numeric":nEff>=3?"band-only":"adunăm semne";
+}
+// Per-aptitude accuracy from existing data only. Events: ling = classified
+// gaps (y=mastery/100, learned=1); social/affect = per-pupil estimates
+// (y=score/100) with sub-signal sources for affect.
+function flDigAccuracy(students,stats,nowMs){
+  const now=typeof nowMs==="number"?nowMs:Date.now(),D=864e5;
+  const per={};let totalGaps=0,classified=0;
+  FL_BRAIN_SKILLS.forEach(sk=>{per[sk.k]={k:sk.k,family:sk.family,events:[],
+    sources:{},ages:[],sessions:new Set()}});
+  (students||[]).forEach(st=>{
+    (st&&st.gaps||[]).forEach(g=>{
+      if(!g)return;totalGaps++;
+      const k=(typeof flMacroSkill==="function")?flMacroSkill(g):"ALTELE";
+      if(!per[k]||per[k].family!=="ling")return;
+      classified++;
+      const seen=Math.max(Date.parse(g.lastSeen||"")||0,
+        Date.parse(g.learnedAt||"")||0,Date.parse(g.firstSeen||"")||0);
+      const age=seen?(now-seen)/D:null;
+      const learned=["learned","closed","mastered"].includes(String(g.status||""));
+      const y=learned?1:(typeof g.mastery==="number"?Math.max(0,Math.min(100,g.mastery))/100:null);
+      if(y==null)return;
+      const src=String(g.source||"nespecificat");
+      per[k].events.push({y,w:flAccRecencyWeight(age,FL_ACC_HALFLIFE[k]),src});
+      per[k].sources[src]=(per[k].sources[src]||0)+1;
+      if(age!=null){per[k].ages.push(age);
+        per[k].sessions.add(new Date(seen).toISOString().slice(0,10))}
+    });
+    if(typeof flSocialScores==="function"){
+      const sc=flSocialScores(st);
+      const at=st&&st.xm26&&st.xm26.socialSurvey&&st.xm26.socialSurvey.at;
+      const seen=Date.parse(at||"")||0,age=seen?(now-seen)/D:null;
+      ["EMPATIE","COOPERARE","REGLARE","BUNATATE"].forEach(k=>{
+        if(sc[k]&&sc[k].score!=null){
+          per[k].events.push({y:sc[k].score/100,
+            w:flAccRecencyWeight(age,FL_ACC_HALFLIFE[k]),src:"secret-santa"});
+          per[k].sources["secret-santa"]=(per[k].sources["secret-santa"]||0)+1;
+          if(age!=null){per[k].ages.push(age);
+            per[k].sessions.add(new Date(seen).toISOString().slice(0,10))}
+        }});
+    }
+    if(typeof flConfidenceScores==="function"){
+      const sc=flConfidenceScores(st,now);
+      ["INCREDERE","SIGURANTA"].forEach(k=>{
+        const v=sc[k];if(!v||v.score==null)return;
+        const age=v.lastSeen?(now-v.lastSeen)/D:null;
+        Object.entries(v.sub||{}).forEach(([sk2,sv])=>{
+          per[k].events.push({y:sv.score/100,
+            w:flAccRecencyWeight(age,FL_ACC_HALFLIFE[k]),src:sk2});
+          per[k].sources[sk2]=(per[k].sources[sk2]||0)+1;
+        });
+        if(age!=null){per[k].ages.push(age);
+          per[k].sessions.add(new Date(v.lastSeen).toISOString().slice(0,10))}
+      });
+    }
+  });
+  const out={per:{},zones:{},hemi:{},overlap:[],doubleCount:1,
+    classifiedPct:totalGaps?Math.round(100*classified/totalGaps):null};
+  FL_BRAIN_SKILLS.forEach(sk=>{
+    const r=per[sk.k],ws=r.events.map(e=>e.w);
+    const nEff=flAccNeff(ws);
+    const ages=[...r.ages].sort((a,b)=>a-b);
+    const medianAge=ages.length?ages[Math.floor(ages.length/2)]:null;
+    const sh=flAccShannon(r.sources);
+    const iv=r.events.length?flAccInterval(r.events):null;
+    out.per[sk.k]={k:sk.k,n:r.events.length,nEff:Math.round(nEff*10)/10,
+      medianAge:medianAge==null?null:Math.round(medianAge),
+      stale:medianAge!=null&&medianAge>FL_ACC_HALFLIFE[sk.k],
+      diversity:Math.round(sh.diversity*100)/100,sourceTypes:sh.sources,
+      interval:iv,gate:flAccGate(sk.family,nEff,r.sessions.size),
+      sessions:r.sessions.size,
+      score:stats&&stats[sk.k]?stats[sk.k].score:null};
+    // zone roll-up (fractional, discounted by overlap via M itself)
+    Object.entries(FL_ZONE_MATRIX[sk.k]||{}).forEach(([z,m])=>{
+      const zz=out.zones[z]||(out.zones[z]={zone:z,nEff:0,weighted:0,skills:[]});
+      zz.nEff+=m*nEff;
+      if(out.per[sk.k].score!=null)zz.weighted+=m*nEff*out.per[sk.k].score;
+      zz.skills.push(sk.k);
+    });
+    // hemisphere evidence strata from node tags (primary 2, secondary 1)
+    const hw={L:0,R:0,M:0,D:0};let tot=0;
+    sk.nodes.forEach(n=>{const w=n[5]==="P"?2:1;hw[n[4]]=(hw[n[4]]||0)+w;tot+=w});
+    const eL=nEff*hw.L/tot,eR=nEff*hw.R/tot;
+    out.hemi[sk.k]={L:Math.round(eL*10)/10,R:Math.round(eR*10)/10,
+      M:Math.round(nEff*hw.M/tot*10)/10,D:Math.round(nEff*hw.D/tot*10)/10,
+      LI:flAccLI(eL,eR)};
+  });
+  Object.values(out.zones).forEach(z=>{
+    z.estimate=z.nEff>0&&z.weighted>0?Math.round(z.weighted/z.nEff):null;
+    z.nEff=Math.round(z.nEff*10)/10;
+  });
+  const ks=FL_BRAIN_SKILLS.map(s=>s.k);
+  for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++){
+    const J=flAccOverlap(ks[i],ks[j]);
+    if(J>=0.25)out.overlap.push({a:ks[i],b:ks[j],J:Math.round(J*100)/100});
+  }
+  out.overlap.sort((x,y)=>y.J-x.J);
+  return out;
+}
+/*FL_ACC:END*/
+
 function FlBrainDocs({parentMode}){
   const h=React.createElement;
   const row=(s)=>h("div",{key:s.k,style:{borderTop:"1px solid #221D3A",padding:"9px 2px"}},
     h("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},
       h("span",{style:{width:14,height:14,borderRadius:4,flex:"none",
-        background:s.family==="ling"?s.color:FL_BRAIN_GREYS.unmapped,border:"2px solid "+s.color}}),
+        background:s.family==="ling"?s.color:"repeating-linear-gradient(45deg,"+s.color+"55 0 3px,transparent 3px 6px)",border:"2px solid "+s.color}}),
       h("b",{style:{fontSize:13.5,color:"#fff"}},s.label),
       h("span",{style:{fontSize:11,fontWeight:800,color:s.family==="ling"?"#7DD3FC":"#FDBA74"}},
         s.family==="ling"?"lingvistic · măsurat":s.family==="affect"?
-          "încredere/siguranță · semne observabile, nemapat sub 3 tipuri de semnal":
-          "social · măsurat doar din evenimente reale, încredere scăzută")),
+          "semne recente observabile · încă adunăm semne sub prag":
+          "semne recente din evenimente reale, încredere scăzută")),
     h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.55,marginTop:4}},s.fn),
     h("div",{style:{fontSize:12,color:"#8A86A8",fontStyle:"italic",lineHeight:1.5}},"Zone cerebrale: "+s.region+"."),
     parentMode?h("div",{style:{fontSize:12.5,color:"#A5F3C5",lineHeight:1.55,marginTop:3}},"Acasă: "+s.home):null);
   return h("div",{style:{fontSize:13,color:"#C7C8E0",lineHeight:1.65}},
     h("p",{style:{margin:"0 0 8px"}},
-      "Aceasta este o hartă educațională schematică a unui creier 3D, nu o scanare medicală și nu un diagnostic. ",
-      "Funcțiile limbajului sunt rețele de zone care lucrează împreună, predominant în emisfera stângă, cu variație individuală de la copil la copil. ",
-      "Nuanța arată care aptitudine este reprezentată; cât din zonă este colorat arată cât este consolidat, iar griul mijlociu din zonă este lacuna rămasă de lucrat. ",
-      "Gri-cenușiu înseamnă „mapat, dar încă fără date măsurate”, iar negrul înseamnă „nemapat”: încă fără date reale pentru acea aptitudine socială. Din v1036, socialul se colorează doar unde există date (generozitate relativă la ce avea copilul, premiul Secret Santa, sondajul de 4 întrebări), cu încredere scăzută și eticheta „1 eveniment” — niciodată din abțibilduri cumpărate sau puncte brute."),
+      "Aceasta este o hartă educațională schematică a unui creier 3D, nu o scanare medicală, nu un diagnostic și nu măsoară activitatea creierului copilului. ",
+      FL_BRAIN_LEGEND+" ",FL_BRAIN_OVERLAP+" ",
+      "Funcțiile sunt rețele de zone care lucrează împreună, cu variație individuală. Structurile profunde (amigdala, striat, BNST/PAG) sunt desenate ca romburi schematice, nu ca suprafață corticală; zonele mediale stau pe linia mediană."),
     h("p",{style:{margin:"0 0 8px"}},
-      "Studiu de caz DIG — diferențierea prin culoare: aptitudinile lingvistice folosesc familia rece (albastru, turcoaz, indigo, verde, cian), pentru că sunt măsurate din lacunele de învățare; ",
-      "aptitudinile sociale folosesc familia caldă (roșu, mov, magenta, coral) ca identitate, dar rămân negre până la măsurare. ",
-      "Astfel, culoarea separă ce știm din date de ce recunoaștem dar încă nu măsurăm — o diferență epistemologică, nu doar decorativă."),
+      "Culoarea separă domeniul: rece = lingvistic, cald = social/emoțional — o legendă aleasă de noi, nu o afirmație despre emisfere. ",
+      "Empatia se sprijină pe insula anterioară bilaterală și cingulat, cooperarea pe TPJ bilateral ponderat dreapta și prefrontal medial, calmarea pe prefrontal lateral bilateral, ajutorul pe vmPFC/dlPFC/cingulat mijlociu. ",
+      "Semnele sociale și emoționale descriu comportament recent în context („semne recente de…”), niciodată o trăsătură a copilului; fără date suficiente arătăm contur fără umplere: „încă adunăm semne”."),
     h("p",{style:{margin:"0 0 4px"}},
-      "Încrederea în sine (siguranță interioară, personalitate/caracter) și siguranța în vorbire se citesc din semne observabile — perseverență după scor slab, exersare, teme ținute, regularitate, revenire, curaj vocal, dăruire, vorbire trimisă — cu ponderi declarate, renormalizate peste semnele prezente. Sub 3 tipuri de semnal sau fără activitate recentă, zona rămâne neagră nemapată, niciodată zero. Caracterul se formează, nu se etichetează: măsurătoarea sprijină încurajarea, iar profesorul interpretează cu cunoașterea copilului. ",
-      "Formula scorului: media mastery (0–100) a lacunelor aptitudinii; lacunele învățate contează 100. ",
-      "Încrederea măsurătorii crește cu numărul de lacune, numărul de dovezi și prospețimea ultimei măsurători."),
+      parentMode?"La lingvistic, umplerea arată cât e consolidat din partea exersată; griul e spațiul de creștere, nu o alarmă. ":
+      "Atenție la inferența inversă: o zonă (vmPFC, insulă, TPJ, cingulat) servește multe funcții, deci din comportament nu deducem o stare cerebrală sau o trăsătură. Estimările sociale/emoționale sunt din comportament, cu interval de incertitudine în 🎯 Acuratețe DIG. ",
+      "Formula lingvistică: media mastery (0–100) a lacunelor clasificate; lacunele învățate contează 100. Denominatorul e partea exersată/clasificată — de aceea eticheta „din partea exersată” când dovezile sunt puține."),
     FL_BRAIN_SKILLS.map(row));
 }
 
@@ -10723,21 +10914,29 @@ function flBrainHitTest(nodes,x,y){
   });
   return best;
 }
-function flBrainDetailLine(sk,r){
+function flBrainDetailLine(sk,r,parentMode){
   if(!sk||!r)return "";
-  if(r.score==null)return sk.family==="ling"?"fără date":"nemapat";
-  return r.score+"% · "+(sk.family==="social"?"1 eveniment":
-    sk.family==="affect"?((r.trend&&r.trend.arrow)||"→")+" încredere "+r.confidence:r.stage);
+  if(r.score==null)return sk.family==="ling"?"fără date":"încă adunăm semne";
+  if(sk.family!=="ling"&&parentMode)
+    return "semne recente"+(sk.family==="affect"?" "+((r.trend&&r.trend.arrow)||"→"):"");
+  return r.score+"% · "+(sk.family==="social"?"semne recente · 1 eveniment":
+    sk.family==="affect"?((r.trend&&r.trend.arrow)||"→")+" încredere "+r.confidence:
+    r.stage+((r.n||0)<6?" · din partea exersată":""));
 }
 function flBrainSpotInfo(sk,r,parentMode){
   if(!sk||!r)return null;
   const social=sk.family==="social";
   const affect=sk.family==="affect";
-  const headline=r.score==null?((social||affect)?"nemapat încă":"fără date"):r.score+"% · "+r.stage;
+  const headline=r.score==null?((social||affect)?"încă adunăm semne":"fără date")
+    :(social||affect)
+      ?(parentMode?"semne recente, în ultimele săptămâni"
+        :r.score+"% ± interval în 🎯 Acuratețe DIG · estimare din comportament, nu măsurătoare cerebrală")
+      :r.score+"% · "+r.stage+((r.n||0)<6?" · din partea exersată":"");
   const greyNote=r.score==null
-    ?((social||affect)?"Negrul cu contur colorat = încă nemapat: fără date reale, nu inventăm scor."
+    ?((social||affect)?"Contur colorat fără umplere = încă adunăm semne: fără date reale, nu inventăm scor și nu e un deficit."
       :"Gri-cenușiul = mapat, dar încă fără date pentru această aptitudine.")
-    :"Colorat = consolidat ("+r.score+"% din zonă); griul din zonă = spațiul de creștere.";
+    :(social||affect)?"Umplerea arată semne recente observate, nu o trăsătură și nu activitatea creierului."
+    :"Colorat = consolidat din partea exersată ("+r.score+"%); griul din zonă = spațiul de creștere.";
   const lines=[];
   if(parentMode){
     if(affect){
@@ -10754,7 +10953,7 @@ function flBrainSpotInfo(sk,r,parentMode){
     lines.push("Acasă: "+sk.home);
   }else{
     if(affect){
-      if(r.score==null)lines.push("Semne insuficiente: zona rămâne neagră nemapată, nu zero.");
+      if(r.score==null)lines.push("Semne insuficiente: încă adunăm semne, nu zero și nu deficit.");
       else{
         lines.push(r.n+" elevi măsurați · "+r.evidence+" dovezi · încredere "+r.confidence+
           " · tendință "+r.trend.arrow+" ("+r.trend.recent+" semne/30z vs "+r.trend.prev+" înainte)");
@@ -10764,7 +10963,7 @@ function flBrainSpotInfo(sk,r,parentMode){
       }
     }else if(social){
       lines.push(r.score==null
-        ?"Fără date reale: zona rămâne neagră nemapată."
+        ?"Fără date reale: încă adunăm semne."
         :r.n+" elevi măsurați · "+r.evidence+" dovezi · încredere scăzută · 1 eveniment");
     }else{
       lines.push(r.open+" deschise · "+r.review+" în revizie · "+r.learned+" învățate");
@@ -10837,9 +11036,10 @@ function FlDigBrain({students,classes,student,parentMode}){
     const pts=[];let seed=42;
     const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
     const nodes=[];FL_BRAIN_SKILLS.forEach(s=>s.nodes.forEach(n=>nodes.push({k:s.k,c:n})));
+    const surfNodes=nodes.filter(nd=>nd.c[4]!=="D");
     const addPt=(x,y,z)=>{
       let best=null,bm=0;
-      nodes.forEach(nd=>{
+      surfNodes.forEach(nd=>{
         const d=Math.sqrt((x-nd.c[0])**2+(y-nd.c[1])**2+(z-nd.c[2])**2);
         const m=1-d/nd.c[3];
         if(m>bm){bm=m;best=nd.k}
@@ -10896,25 +11096,41 @@ function FlDigBrain({students,classes,student,parentMode}){
         else{
           const sk=flBrainSkill(p.k),r=stats[p.k];
           if(!sk.mapped&&r.score==null){
-            ctx.fillStyle=sk.color;
-            ctx.beginPath();ctx.arc(p.x,p.y,rr,0,7);ctx.fill();
-            ctx.fillStyle=FL_BRAIN_GREYS.unmapped;
-            ctx.beginPath();ctx.arc(p.x,p.y,rr*0.62,0,7);ctx.fill();
+            // outline/pattern only: gathering signs, no black deficit fill
+            ctx.strokeStyle=sk.color;ctx.lineWidth=1.1;
+            ctx.beginPath();ctx.arc(p.x,p.y,rr,0,7);ctx.stroke();
             return;
           }
           ctx.fillStyle=r.score==null?FL_BRAIN_GREYS.ash:(p.hash<r.score/100?sk.color:FL_BRAIN_GREYS.lacuna);
         }
         ctx.beginPath();ctx.arc(p.x,p.y,rr,0,7);ctx.fill();
       });
+      // deep structures: schematic diamonds, never cortical surface fill
+      nodes.filter(nd=>nd.c[4]==="D").forEach(nd=>{
+        const q=project(nd.c[0],nd.c[1],nd.c[2]);
+        const sk=flBrainSkill(nd.k),r=stats[nd.k];
+        let alpha=0.35+0.65*Math.max(0,Math.min(1,(q.z+1.2)/2.4));
+        if(sel&&sel!==nd.k)alpha*=0.25;
+        ctx.globalAlpha=alpha;
+        const d=13*Math.sqrt(R.scale)*q.persp;
+        ctx.beginPath();
+        ctx.moveTo(q.x,q.y-d);ctx.lineTo(q.x+d,q.y);ctx.lineTo(q.x,q.y+d);ctx.lineTo(q.x-d,q.y);
+        ctx.closePath();
+        if(r.score!=null){ctx.fillStyle=sk.color;ctx.fill()}
+        ctx.strokeStyle=sk.color;ctx.lineWidth=2.2;ctx.stroke();
+        ctx.beginPath();ctx.arc(q.x,q.y,2.6,0,7);
+        ctx.fillStyle="#fff";ctx.fill();
+      });
+      ctx.globalAlpha=1;
       if(showLabels){
         // v1038: floating aptitude words at each skill's primary node,
         // coloured per skill, depth-faded, de-overlapped vertically.
         const labs=FL_BRAIN_SKILLS.map(sk=>{
-          const n=sk.nodes[0];
+          const n=sk.nodes.find(nn=>nn[4]!=="D")||sk.nodes[0];
           const q=project(n[0]*1.12,n[1]+0.06,n[2]*1.12);
           const dx=q.x-W/2,dy=q.y-H/2,dl=Math.max(1,Math.hypot(dx,dy));
           return{k:sk.k,text:sk.short||sk.label,color:sk.color,
-            detail:R.scale>=1.6?flBrainDetailLine(sk,stats[sk.k]):null,
+            detail:R.scale>=1.6?flBrainDetailLine(sk,stats[sk.k],parentMode):null,
             x:q.x+dx/dl*26,y:q.y+dy/dl*26,z:q.z,persp:q.persp};
         }).sort((a,b)=>a.y-b.y);
         for(let i=1;i<labs.length;i++){
@@ -10970,7 +11186,7 @@ function FlDigBrain({students,classes,student,parentMode}){
   const selStats=sel?stats[sel]:null;
   const title=parentMode&&typeof flT==="function"?flT("brain.title"):"🧠 Harta DIG 3D — stadiul pe aptitudini";
   const subtitle=parentMode&&typeof flT==="function"?flT("brain.subtitle"):
-    "Creier 3D cu două emisfere și cerebel. Culori reci = aptitudini lingvistice măsurate din lacune; culori calde = aptitudini sociale, colorate doar unde există date reale (1 eveniment, încredere scăzută), negre unde încă nemapate. În fiecare zonă, colorat = consolidat, gri = lacuna rămasă, gri-cenușiu = fără date. Trage ca să rotești; apasă o aptitudine din legendă.";
+    "Creier 3D schematic. "+FL_BRAIN_LEGEND+" "+FL_BRAIN_OVERLAP+" Rece = lingvistic, cald = social/emoțional (legendă de domeniu). Contur fără umplere = încă adunăm semne. Romb = structură profundă, schematic, nu suprafață. Trage ca să rotești; apasă un spot pentru explicație.";
   const accuracyPanel=h("div",{style:{marginTop:12,overflowX:"auto"}},
     h("div",{style:{fontSize:12.5,color:"#A5A2C0",lineHeight:1.6,marginBottom:8}},
       "Acuratețe = cât de bine sprijină datele scorul afișat. Regula încrederii: puncte pentru numărul de lacune (≥3, ≥6), dovezi (≥5, ≥12) și prospețime (≤35 zile, ≤14 zile); ≥5 bună, ≥3 medie, altfel scăzută. „Învechite” = lacune deschise nemăsurate de peste 21 de zile."),
@@ -10979,7 +11195,7 @@ function FlDigBrain({students,classes,student,parentMode}){
         ["Aptitudine","Scor","Deschise","În revizie","Învățate","Dovezi","Ultima măsurătoare","Învechite >21z","Fără mastery","Încredere"]
           .map(t=>h("th",{key:t,style:{textAlign:"left",padding:"6px 8px",borderBottom:"1px solid #3B3757",color:"#A5A2C0"}},t)))),
       h("tbody",null,FL_BRAIN_SKILLS.map(s=>{const r=stats[s.k];
-        return h("tr",{key:s.k},[s.label,r.score==null?(s.family==="ling"?"fără date":"nemapat"):r.score+"%",
+        return h("tr",{key:s.k},[s.label,r.score==null?(s.family==="ling"?"fără date":"adunăm semne"):r.score+"%",
           s.family==="ling"?r.open:"—",s.family==="ling"?r.review:"—",
           s.family==="ling"?r.learned:"—",
           r.evidence,flBrainDate(r.lastSeen),
@@ -10996,6 +11212,48 @@ function FlDigBrain({students,classes,student,parentMode}){
         return s.label+" — "+(r.score==null?"nemapat":r.score+"%, tendință "+r.trend.arrow+
           " "+r.trend.recent+"/30z vs "+r.trend.prev)+(subs?"; "+subs:"")}).join(" · "),
       ". Semne, nu verdict de caracter."));
+
+  const acc=flDigAccuracy(pool,stats);
+  const digAccPanel=h("div",{"data-fl":"dig-accuracy-panel",style:{marginTop:12,overflowX:"auto"}},
+    h("div",{style:{fontSize:12.5,color:"#A5A2C0",lineHeight:1.65,marginBottom:8}},
+      "🎯 Acuratețe DIG — cât de bine sprijină datele fiecare estimare, diferențiat pe aptitudine × zonă × emisferă. ",
+      "n = dovezi brute; n_ef = dovezi efective ponderate cu prospețimea (înjumătățire: fonologie/vocabular 45z, gramatică/citire/ortografie/scriere 60z, vorbire 45z, social/siguranță 21z, încredere 30z). ",
+      "Diversitate = Shannon H/lnK peste tipurile de sursă. Interval = credibil 80% Beta(prior a=b=2). ",
+      "Poarta: numeric / doar bandă / încă adunăm semne (lingvistic n_ef≥8; social/emoțional n_ef≥12 și ≥3 sesiuni). ",
+      "Pragurile sunt propuneri care cer validare locală, nu constante din literatură. ",
+      "Clasificate din total lacune: "+(acc.classifiedPct==null?"—":acc.classifiedPct+"%")+
+      " (restul neclasificat nu se pictează)."),
+    h("table",{style:{width:"100%",borderCollapse:"collapse",fontSize:12,color:"#E8E6F5",minWidth:760}},
+      h("thead",null,h("tr",null,
+        ["Aptitudine","Estimare","Interval 80%","n","n_ef","Vârstă mediană dovezi","Diversitate surse","Sesiuni","Poartă"]
+          .map(t=>h("th",{key:t,style:{textAlign:"left",padding:"6px 8px",borderBottom:"1px solid #3B3757",color:"#A5A2C0"}},t)))),
+      h("tbody",null,FL_BRAIN_SKILLS.map(sk=>{const a=acc.per[sk.k];
+        return h("tr",{key:sk.k},[sk.label,
+          a.score==null?"încă adunăm semne":a.score+"%",
+          a.interval?a.interval.lo+"–"+a.interval.hi+"% (lățime "+a.interval.width+")":"—",
+          a.n,a.nEff,
+          a.medianAge==null?"—":a.medianAge+"z"+(a.stale?" ⚠️ învechit":""),
+          a.diversity+" ("+a.sourceTypes+" surse)",a.sessions,a.gate]
+          .map((v,i)=>h("td",{key:i,style:{padding:"6px 8px",borderBottom:"1px solid #221D3A",
+            color:i===1?sk.color:"#E8E6F5",fontWeight:i===1?900:600}},String(v))))}))),
+    h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.7,marginTop:10}},
+      h("b",{style:{color:"#fff"}},"Zone (matrice fracționară M, rânduri cu suma 1; raport de dublu-numărare = "+acc.doubleCount+" prin construcție): "),
+      Object.values(acc.zones).sort((x,y)=>y.nEff-x.nEff)
+        .map(z=>z.zone+" n_ef "+z.nEff+(z.estimate!=null?", estimare "+z.estimate+"%":""))
+        .join(" · ")),
+    h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.7,marginTop:6}},
+      h("b",{style:{color:"#fff"}},"Suprapuneri zone (Jaccard ≥0,25 — dovezi împărțite fracționar, nu dublate): "),
+      acc.overlap.length?acc.overlap.map(o=>o.a+"–"+o.b+" J="+o.J).join(" · "):"niciuna peste prag"),
+    h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.7,marginTop:6}},
+      h("b",{style:{color:"#fff"}},"Emisfere — lateralizarea dovezilor din curriculum, NU a creierului copilului ",
+        "(LI=(E_stânga−E_dreapta)/(E_stânga+E_dreapta); medial/profund raportate separat): "),
+      FL_BRAIN_SKILLS.map(sk=>{const e=acc.hemi[sk.k];
+        return sk.short+" LI "+(e.LI==null?"—":(Math.round(e.LI*100)/100))+
+          " (S "+e.L+" · D "+e.R+" · medial "+e.M+" · profund "+e.D+")"}).join(" · ")),
+    h("div",{style:{fontSize:12,color:"#FDBA74",lineHeight:1.65,marginTop:8}},
+      "Instrumente viitoare (formule documentate în DIG 2.0 §11, fără cifre fabricate): calibrare vs rezultate viitoare (Brier/ECE), acord cu judecata profesorului (bias/MAE/κ), transfer pe itemi nevăzuți (Δ_transfer), stabilitate split-half (ICC), echitate/DIF pe subgrupuri. ",
+      "Validare: înghețare săptămânală a estimărilor și predicția următoarelor 14 zile — pas următor, fără istoric inventat. Estimarea socială/emoțională rămâne din comportament, nu măsurătoare cerebrală."));
+
   const noData=FL_BRAIN_SKILLS.filter(s=>s.mapped&&stats[s.k].score==null).map(s=>s.label);
   const coveragePanel=h("div",{style:{marginTop:12,fontSize:13,color:"#C7C8E0",lineHeight:1.7}},
     h("div",null,"Elevi în selecție: ",h("b",{style:{color:"#fff"}},stats._meta.pupils),
@@ -11017,15 +11275,15 @@ function FlDigBrain({students,classes,student,parentMode}){
       FL_BRAIN_SKILLS.filter(s=>s.family==="affect").map(s=>{
         const m=(stats._meta.affect||{})[s.k]||{measured:0,evidence:0};
         return s.label+" "+m.measured+"/"+stats._meta.pupils+" elevi, "+m.evidence+" dovezi"}).join(" · "),
-      ". Sub prag zona e neagră nemapată, nu zero."));
+      ". Sub prag: contur fără umplere, încă adunăm semne, nu zero."));
   const palettePanel=h("div",{style:{marginTop:12,fontSize:13,color:"#C7C8E0",lineHeight:1.7}},
-    h("div",null,h("b",{style:{color:"#7DD3FC"}},"Familia rece — lingvistic, măsurat: "),
+    h("div",null,h("b",{style:{color:"#7DD3FC"}},"Rece = domeniu lingvistic (nu emisferă): "),
       FL_BRAIN_SKILLS.filter(s=>s.family==="ling").map(s=>s.label).join(" · ")),
-    h("div",null,h("b",{style:{color:"#FDBA74"}},"Familia caldă — social (colorat doar unde măsurat din evenimente reale; negru cu contur unde nemapat): "),
+    h("div",null,h("b",{style:{color:"#FDBA74"}},"Cald = domeniu social (semne recente; contur fără umplere = încă adunăm semne): "),
       FL_BRAIN_SKILLS.filter(s=>s.family==="social").map(s=>s.label).join(" · ")),
-    h("div",null,h("b",{style:{color:"#FDE68A"}},"Familia caldă — încredere/siguranță (auriu + piersică; semne observabile, nemapat sub prag): "),
+    h("div",null,h("b",{style:{color:"#FDE68A"}},"Cald = încredere/siguranță (semne recente observabile): "),
       FL_BRAIN_SKILLS.filter(s=>s.family==="affect").map(s=>s.label).join(" · ")),
-    h("div",null,"Gri mijlociu în zonă = lacuna rămasă · gri-cenușiu = mapat, fără date · negru = nemapat, fără instrument · gri-violet închis = restul creierului, fără funcție atribuită aici."));
+    h("div",null,FL_BRAIN_LEGEND+" "+FL_BRAIN_OVERLAP+" Gri mijlociu = spațiu de creștere · gri-cenușiu = fără date încă · contur hașurat = încă adunăm semne · romb = structură profundă — schematic, nu suprafață · gri-violet = restul creierului."));
   return h("div",{"data-fl":parentMode?"parent-brain":"dig-brain",
     style:{background:"#141026",border:"1px solid #A78BFA55",borderRadius:16,padding:"16px 18px",marginBottom:16}},
     h("div",{style:{fontSize:16,fontWeight:900,color:"#fff",marginBottom:6}},title),
@@ -11082,7 +11340,7 @@ function FlDigBrain({students,classes,student,parentMode}){
             if(hit){
               const sk2=flBrainSkill(hit.k);
               const hv={k:hit.k,text:(sk2.short||sk2.label)+" · "+
-                flBrainDetailLine(sk2,stats[hit.k]),
+                flBrainDetailLine(sk2,stats[hit.k],parentMode),
                 left:Math.round(Math.max(4,Math.min(96,100*hx/cv.width))),
                 top:Math.round(Math.max(4,Math.min(96,100*hy/cv.height)))};
               setHover(prev=>prev&&prev.k===hv.k&&prev.left===hv.left&&
@@ -11201,9 +11459,9 @@ function FlDigBrain({students,classes,student,parentMode}){
           " · încredere "+selStats.confidence)
         :h("div",{style:{fontSize:12.5,color:"#FDBA74",lineHeight:1.6,marginTop:4}},
           selStats.score==null?
-            "Nemapat încă: fără date reale pentru această aptitudine, deci zona rămâne neagră. Acasă: "+selSkill.home:
+            "Încă adunăm semne: fără date reale pentru această aptitudine. Acasă: "+selSkill.home:
             (parentMode?
-              "Măsurat dintr-un singur eveniment (Secret Santa), cu încredere scăzută — o fotografie a unui moment, nu o judecată despre copil. Acasă: "+selSkill.home:
+              "Semne recente dintr-un singur eveniment (Secret Santa), cu încredere scăzută — o fotografie a unui moment, nu o judecată despre copil. Acasă: "+selSkill.home:
               selStats.n+" elevi măsurați · "+selStats.evidence+" dovezi · încredere scăzută · 1 eveniment. Formula și steagurile de eroare sunt în panoul de generozitate Secret Santa."))):null,
     h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8,marginTop:10}},
       FL_BRAIN_SKILLS.map(s=>{const r=stats[s.k];
@@ -11212,10 +11470,12 @@ function FlDigBrain({students,classes,student,parentMode}){
             border:"1px solid "+s.color+"88",borderRadius:12,padding:"10px 12px",color:"#E8E6F5",cursor:"pointer"}},
           h("div",{style:{display:"flex",gap:7,alignItems:"center"}},
             h("span",{style:{width:13,height:13,borderRadius:4,flex:"none",
-              background:(s.mapped||r.score!=null)?s.color:FL_BRAIN_GREYS.unmapped,border:"2px solid "+s.color}}),
+              background:(s.mapped||r.score!=null)?s.color:"repeating-linear-gradient(45deg,"+s.color+"55 0 3px,transparent 3px 6px)",border:"2px solid "+s.color}}),
             h("span",{style:{fontWeight:900,fontSize:13}},s.label)),
           h("div",{style:{fontSize:12,color:(s.mapped||r.score!=null)?s.color:"#FDBA74",fontWeight:800,marginTop:3}},
-            r.score==null?(s.family==="ling"?"fără date":"nemapat încă"):r.score+"% · "+r.stage),
+            r.score==null?(s.family==="ling"?"fără date":"încă adunăm semne")
+              :(s.family!=="ling"&&parentMode)?"semne recente, în ultimele săptămâni"
+              :r.score+"% · "+r.stage),
           h("div",{style:{fontSize:11,color:"#8A86A8",fontStyle:"italic",lineHeight:1.45}},s.region),
           s.family==="ling"?h("div",{style:{fontSize:11.5,color:"#A5A2C0"}},
             r.open+r.review+" de exersat · "+r.learned+" învățate"):
@@ -11223,9 +11483,10 @@ function FlDigBrain({students,classes,student,parentMode}){
               r.n+" elevi măsurați · "+r.evidence+" dovezi"):null))})),
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}},
       parentMode?btn("docs","📖 Ce înseamnă culorile? Documentație"):
-        [btn("accuracy","📊 Acuratețe măsurători"),btn("coverage","🗂️ Acoperire & surse"),
+        [btn("accuracy","📊 Acuratețe măsurători"),btn("digacc","🎯 Acuratețe DIG"),btn("coverage","🗂️ Acoperire & surse"),
          btn("docs","🧠 Documentație creier & funcții"),btn("palette","🎨 Paletă & familii")]),
     panel==="accuracy"&&!parentMode?accuracyPanel:null,
+    panel==="digacc"&&!parentMode?digAccPanel:null,
     panel==="coverage"&&!parentMode?coveragePanel:null,
     panel==="palette"&&!parentMode?palettePanel:null,
     panel==="docs"?h("div",{style:{marginTop:12}},h(FlBrainDocs,{parentMode})):null);
@@ -31744,7 +32005,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.014";
+const APP_VERSION="v3.015";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

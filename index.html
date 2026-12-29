@@ -18131,6 +18131,13 @@ function FlSysHealthPanel({students,classes}){
       shape.nonStringDates+" în "+shape.scanned+" elevi"),
     row("Saci posibil blocați (logica existentă)",shape.lockedSack),
     h("div",{style:{fontSize:13,fontWeight:800,color:"#fff",margin:"10px 0 2px"}},
+      "🤖 Subagentul care invata din greseli"),
+    (()=>{const ls=flLearnStats(flLearnLoad());return [
+      row("Reguli extrase / teste de regresie",ls.rules+" / "+ls.tests),
+      row("Erori prevenite / repetate",ls.prevented+" / "+ls.repeated),
+      row("Lumi aprobate pe telefon",ls.approved+" din "+ls.worldsTotal+
+        " (detalii: Statistici → 🎯 Calibrare)")];})(),
+    h("div",{style:{fontSize:13,fontWeight:800,color:"#fff",margin:"10px 0 2px"}},
       "Probleme cunoscute (registru)"),
     FL_KNOWN_ISSUES.map(k=>h("div",{key:k.id,
       style:{fontSize:12.5,color:"#E8E6F5",padding:"4px 0",
@@ -21587,6 +21594,196 @@ function FlDCalibration({students,classes,teacherName}){
 }
 /*FL_DCAL:END*/
 
+/*FL_LEARN:START*/
+// v1081 subagent learning stats (29 Dec 2026, Mr Vale: „adaugam la
+// statistici, calibrare sau in alte locuri relevante date despre
+// subagent"). Ledger of the error-learning algorithm (world-lessons-
+// transfer): rules extracted from an approved world, errors prevented /
+// repeated, worlds checked, regression tests, phone verdicts,
+// correction-to-rule time. Seed = verified seed registry 28-29 Dec
+// (algoritm-invatare-din-greseli-world3d-29dec.md): 14 rules from Aura
+// House, 8 errors, Aura House phone-approved. Honest empty states:
+// correction-to-rule hours were not timestamped for the seed (same day),
+// so the median shows "nemasurat inca", never a fabricated number.
+// Teacher Valentin only, aggregate/process data only, no pupil data.
+// localStorage on this device + JSON export/import. DIG relevance:
+// GY (relational genome) evidence - teacher corrections become rules,
+// rules become regression tests; d12 bridge fidelity measured by
+// errors prevented vs repeated across worlds (see BUILD-NOTES).
+const FL_LEARN_KEY="fl-learn-v1";
+const FL_LEARN_WORLDS=["Village Hub","Vocabulary Market","Reading Garden",
+  "Listening Lagoon","Phonics Falls","Speaking Stage","Grammar Castle",
+  "Writing Workshop","Spelling Orchard","Buddy House (Aura House)"];
+const FL_LEARN_SEED={
+  rules:["Buton mare contextual dupa misiune/lume/moment",
+    "Obiecte cu adevarat manipulabile si mutabile",
+    "Depozitare reala vizibila (dulap/cufar/ghiozdan)",
+    "Obiectele fac ce promit (Sleep, Shoot, Pour, Eat exact 1)",
+    "Dublu-tap focalizare mare pe raft/obiect",
+    "Zoom flexibil peste tot; Inapoi/Hub pe fiecare fereastra",
+    "Mesaje norisori mici deasupra capului, auto-hide",
+    "Etichete pe obiectul descris, netrunchiate",
+    "Texte de buton incadrate, fara cuvinte rupte",
+    "Mobilier lipit de perete, fara intercalari, spawn central",
+    "Abtibilduri 2D fidele; potiuni 3D cu nume + sticlute goale",
+    "Jocul tot in engleza; romana doar alias de manifest",
+    "Cifre identice aplicatie = joc; depozit real, nu sacul",
+    "Logistici legate ambele sensuri, pending idempotent"],
+  errors:[
+    {date:"2026-12-28",world:"toate",label:"Cuvant de proximitate repetat",test:true,prevented:0,repeated:1},
+    {date:"2026-12-28",world:"toate",label:"Voci vechi pe linii dinamice",test:true,prevented:0,repeated:1},
+    {date:"2026-12-28",world:"Reading Garden",label:"Carte platforma orizontala",test:true,prevented:0,repeated:0},
+    {date:"2026-12-29",world:"start",label:"Alegeri wizard moarte",test:true,prevented:0,repeated:0},
+    {date:"2026-12-29",world:"Buddy House (Aura House)",label:"Abtibilduri citite din sac (0)",test:true,prevented:0,repeated:0},
+    {date:"2026-12-29",world:"Buddy House (Aura House)",label:"Rafturi in mijloc, doar Turn",test:true,prevented:0,repeated:0},
+    {date:"2026-12-29",world:"Buddy House (Aura House)",label:"Mesaje bloc in centru, butoane gresite",test:true,prevented:0,repeated:0},
+    {date:"2026-12-29",world:"aplicatie",label:"Cod joc refuzat dupa reguli noi",test:true,prevented:0,repeated:0}],
+  worlds:{"Buddy House (Aura House)":"approved"},
+  verdicts:[{date:"2026-12-29",world:"Buddy House (Aura House)",verdict:"approved",note:"arata in sfarsit bine (telefon)"}],
+  correctionHours:[]};
+function flLearnAllowed(teacherName){return teacherName==="Valentin"}
+function flLearnClean(input){
+  const s=(input&&typeof input==="object")?input:{};
+  const seed=JSON.parse(JSON.stringify(FL_LEARN_SEED));
+  const str=(v,n)=>String(v==null?"":v).slice(0,n||200);
+  const num=v=>{const n=Number(v);return isFinite(n)&&n>0?Math.floor(n):0};
+  const rules=Array.isArray(s.rules)&&s.rules.length?
+    s.rules.slice(0,200).map(r=>str(r,300)).filter(Boolean):seed.rules;
+  const errors=Array.isArray(s.errors)&&s.errors.length?
+    s.errors.slice(0,500).map(e=>({date:str(e&&e.date,10),
+      world:str(e&&e.world,60),label:str(e&&e.label,200),
+      test:!!(e&&e.test),prevented:num(e&&e.prevented),
+      repeated:num(e&&e.repeated)})):seed.errors;
+  const worlds={};FL_LEARN_WORLDS.forEach(w=>{
+    const v=s.worlds&&s.worlds[w];
+    worlds[w]=["approved","checked","pending"].includes(v)?v:
+      (seed.worlds[w]||"pending");});
+  const verdicts=Array.isArray(s.verdicts)?
+    s.verdicts.slice(0,200).map(v=>({date:str(v&&v.date,10),
+      world:str(v&&v.world,60),
+      verdict:["approved","corrections"].includes(v&&v.verdict)?
+        v.verdict:"corrections",note:str(v&&v.note,300)})):seed.verdicts;
+  const correctionHours=Array.isArray(s.correctionHours)?
+    s.correctionHours.map(Number).filter(x=>isFinite(x)&&x>=0&&x<24*365)
+      .slice(0,500):[];
+  return{v:1,rules,errors,worlds,verdicts,correctionHours,
+    updatedAt:str(s.updatedAt,40)||null};}
+function flLearnLoad(){
+  try{return flLearnClean(JSON.parse(localStorage.getItem(FL_LEARN_KEY)||"null"))}
+  catch(e){return flLearnClean(null)}}
+function flLearnSave(state){
+  const clean=flLearnClean(state);
+  clean.updatedAt=new Date().toISOString();
+  try{localStorage.setItem(FL_LEARN_KEY,JSON.stringify(clean))}catch(e){}
+  return clean;}
+function flLearnStats(state){
+  const s=flLearnClean(state);
+  const prevented=s.errors.reduce((a,e)=>a+e.prevented,0);
+  const repeated=s.errors.reduce((a,e)=>a+e.repeated,0);
+  const tests=s.errors.filter(e=>e.test).length;
+  const checked=FL_LEARN_WORLDS.filter(w=>s.worlds[w]!=="pending").length;
+  const approved=FL_LEARN_WORLDS.filter(w=>s.worlds[w]==="approved").length;
+  const hrs=[...s.correctionHours].sort((a,b)=>a-b);
+  const medianH=hrs.length?(hrs.length%2?hrs[(hrs.length-1)/2]:
+    (hrs[hrs.length/2-1]+hrs[hrs.length/2])/2):null;
+  return{rules:s.rules.length,errors:s.errors.length,prevented,repeated,
+    tests,worldsTotal:FL_LEARN_WORLDS.length,checked,approved,
+    verdicts:s.verdicts.length,
+    approvedVerdicts:s.verdicts.filter(v=>v.verdict==="approved").length,
+    medianCorrectionHours:medianH,
+    repeatRate:(prevented+repeated)?Math.round(100*repeated/(prevented+repeated)):null};}
+function FlLearnStatsPanel({teacherName}){
+  const h=React.createElement;
+  const [state,setState]=React.useState(()=>flLearnLoad());
+  const [msg,setMsg]=React.useState("");
+  if(!flLearnAllowed(teacherName))return null;
+  const st=flLearnStats(state);
+  const card={background:"#151225",border:"1px solid #2E2850",
+    borderRadius:14,padding:13,marginBottom:11};
+  const row=(l,v)=>h("div",{key:l,style:{display:"flex",
+    justifyContent:"space-between",gap:10,fontSize:12.5,padding:"4px 0",
+    borderTop:"1px solid #1A1630",color:"#E8E6F5"}},
+    h("span",null,l),h("b",null,v));
+  const btn=(label,fn)=>h("button",{onClick:fn,style:{background:"#241D45",
+    color:"#E8E6F5",border:"1px solid #3B3270",borderRadius:9,
+    padding:"5px 10px",fontSize:11.5,fontWeight:800,cursor:"pointer"}},label);
+  const cycleWorld=w=>{const order=["pending","checked","approved"];
+    const next=order[(order.indexOf(state.worlds[w])+1)%3];
+    const verdicts=next==="approved"?[...state.verdicts,
+      {date:new Date().toISOString().slice(0,10),world:w,
+       verdict:"approved",note:"verdict telefon (consola)"}]:state.verdicts;
+    setState(flLearnSave({...state,worlds:{...state.worlds,[w]:next},verdicts}));};
+  const bump=(i,k,d)=>{const errors=state.errors.map((e,j)=>j===i?
+    {...e,[k]:Math.max(0,e[k]+d)}:e);
+    setState(flLearnSave({...state,errors}));};
+  const exportJson=()=>{try{
+    const blob=new Blob([JSON.stringify(state,null,2)],
+      {type:"application/json"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="fluentopia-subagent-learning.json";a.click();
+    setMsg("Exportat.");}catch(e){setMsg("Exportul a esuat.");}};
+  const importJson=ev=>{const f=ev.target.files&&ev.target.files[0];
+    if(!f)return;const r=new FileReader();
+    r.onload=()=>{try{setState(flLearnSave(JSON.parse(String(r.result))));
+      setMsg("Importat.");}catch(e){setMsg("Fisier invalid.");}};
+    r.readAsText(f);};
+  return h("div",{"data-fl":"learn-stats",style:card},
+    h("div",{style:{fontWeight:900,fontSize:14.5,color:"#fff"}},
+      "🤖 Subagentul care invata din greseli"),
+    h("div",{style:{fontSize:12,color:"#8A86A8",margin:"3px 0 8px",lineHeight:1.45}},
+      "Algoritmul world-lessons-transfer: corectia profesorului devine regula, "+
+      "regula devine test de regresie, testul previne repetarea in celelalte "+
+      "lumi. Date de proces, fara date de elev. Relevanta DIG: GY (genomul "+
+      "relational) masurat - increderea profesor-elev-aplicatie ca reguli "+
+      "verificate; fidelitatea puntii d12 = erori prevenite vs repetate."),
+    row("Reguli extrase (Aura House)",st.rules),
+    row("Erori in registru",st.errors),
+    row("Erori prevenite / repetate",st.prevented+" / "+st.repeated+
+      (st.repeatRate==null?" (rata: inca nemasurata)":
+       " (rata repetare "+st.repeatRate+"%)")),
+    row("Teste de regresie",st.tests+" din "+st.errors+" erori"),
+    row("Lumi verificate / aprobate pe telefon",
+      st.checked+" / "+st.approved+" din "+st.worldsTotal),
+    row("Verdicte telefon inregistrate",
+      st.verdicts+" ("+st.approvedVerdicts+" aprobari)"),
+    row("Timp corectie -> regula (mediana)",
+      st.medianCorrectionHours==null?
+        "nemasurat inca (seed: aceeasi zi, fara timestamp)":
+        st.medianCorrectionHours+" ore"),
+    h("div",{style:{fontSize:13,fontWeight:800,color:"#fff",margin:"10px 0 2px"}},
+      "Lumi (atingeti pentru: neverificat -> verificat -> aprobat)"),
+    FL_LEARN_WORLDS.map(w=>h("div",{key:w,style:{display:"flex",
+      justifyContent:"space-between",gap:10,alignItems:"center",
+      fontSize:12.5,padding:"4px 0",borderTop:"1px solid #1A1630",
+      color:"#E8E6F5"}},h("span",null,w),
+      btn(state.worlds[w]==="approved"?"✅ aprobat":
+        state.worlds[w]==="checked"?"👀 verificat":"⏳ neverificat",
+        ()=>cycleWorld(w)))),
+    h("div",{style:{fontSize:13,fontWeight:800,color:"#fff",margin:"10px 0 2px"}},
+      "Registru erori (prevenita + / repetata +)"),
+    state.errors.map((e,i)=>h("div",{key:i,style:{display:"flex",
+      justifyContent:"space-between",gap:8,alignItems:"center",
+      fontSize:12,padding:"4px 0",borderTop:"1px solid #1A1630",
+      color:"#C7C8E0"}},
+      h("span",null,e.date+" · "+e.world+" · "+e.label+
+        (e.test?" · test ✓":" · fara test")),
+      h("span",{style:{display:"flex",gap:4,flexShrink:0}},
+        btn("prevenita "+e.prevented+" +",()=>bump(i,"prevented",1)),
+        btn("repetata "+e.repeated+" +",()=>bump(i,"repeated",1))))),
+    h("div",{style:{display:"flex",gap:8,marginTop:10,flexWrap:"wrap",
+      alignItems:"center"}},
+      btn("⬇ Export JSON",exportJson),
+      h("label",{style:{fontSize:11.5,color:"#A9A5C4",fontWeight:700}},
+        "Import ",h("input",{type:"file",accept:"application/json",
+          onChange:importJson,style:{fontSize:11.5}})),
+      msg?h("span",{style:{fontSize:12,color:"#A9A5C4"}},msg):null,
+      state.updatedAt?h("span",{style:{fontSize:11.5,color:"#8A86A8"}},
+        "actualizat "+state.updatedAt.slice(0,10)):null));
+}
+/*FL_LEARN:END*/
+
+
 function FlCalibration({ students, classes, tests, teacherName }) {
   const h = React.createElement; const [clsId, setClsId] = React.useState("all");
   const RULE = "Estimarea propune · Profesorul decide · Versiunea se jurnalizează";
@@ -21622,6 +21819,7 @@ function FlCalibration({ students, classes, tests, teacherName }) {
   return h("div", { "data-fl": "calibration" },
     ruleBar,
     h(FlDCalibration, { students, classes, teacherName }),
+    h(FlLearnStatsPanel, { teacherName }),
     h("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 14 } },
       h("span", { style: { fontSize: 13, color: "#A9A5C4", fontWeight: 700 } }, "Clasa:"),
       h("select", { "data-fl": "calib-cls", value: clsId, onChange: (e) => setClsId(e.target.value), style: { padding: "7px 10px", borderRadius: 9, background: "#0F0C1C", color: "#fff", border: "1px solid #2E2850", fontSize: 13 } },
@@ -36058,7 +36256,7 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
           let alpha=0.35+0.65*((p.z+1.2)/2.4);
           if(sel&&sel!==p.k)alpha*=FL_SEL_DIM_ALPHA;
           ctx.globalAlpha=alpha;
-          if(!p.k)ctx.fillStyle="#3A3654";
+          if(!p.k)ctx.fillStyle="#565078";
           else if(mode==="social"){
             // own colour, fill share = class median; insufficient = faint outline tone
             const row=socOf[p.k];
@@ -36073,21 +36271,18 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
               (sk3||{}).color||"#3A3654",aptMix3),
               (bucket3-1.5)*0.13*(zw3.component+zw3.evidence));
             if(row&&row.sufficient&&p.hash*100<row.median)ctx.fillStyle=col;
-            else if(row&&row.sufficient)ctx.fillStyle="#3A3654";
+            else if(row&&row.sufficient)ctx.fillStyle=flBrainTint(col,-0.45);
             else{ctx.globalAlpha=alpha*0.4;ctx.fillStyle=col}
           }else{
             const row=heatOf[p.k];
             const sk2=flBrainSkill(p.k);
-            const heatCol=row&&row.heat!=="skill"?FL_CLASS_HEAT[row.heat].color:
-              (sk2||{}).color||"#3A3654";
-            // v1069: L0 family hue, L1 heat/priority, L2/L3 component tints
+            // v1079: domain colour always vivid; priority heat is an
+            // overlay ripple at the node, never a replacement colour.
             const zw2=flBrainZoomWeights(R.scale);
-            const aptMix=Math.min(1,zw2.aptitude+zw2.component+zw2.evidence);
             const bucket=Math.min(3,Math.floor(Math.max(0,
               Math.min(0.999,p.hash||0))*4));
-            ctx.fillStyle=flBrainTint(flBrainMixColor(
-              FL_BRAIN_FAMILIES.ling.color,heatCol,aptMix),
-              (bucket-1.5)*0.13*(zw2.component+zw2.evidence));
+            ctx.fillStyle=flBrainVivid(flBrainTint((sk2||{}).color||"#3A3654",
+              (bucket-1.5)*0.10*(zw2.component+zw2.evidence)),0.35);
           }
           ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0.7,p.r),0,7);ctx.fill();
         });
@@ -36158,15 +36353,13 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
         elabs.sort((a,b)=>a.z-b.z).forEach(L=>
           drawLab(L.text,L.x,L.y,flBrainLabelPx("evidence",10.5*fontScale,W,cv.clientWidth),L.color,L.alpha,"700"));
       }
-      if(showLabels&&zw.aptitude>0.02){
+      if(showLabels){ // v1079 all aptitude labels at every zoom
         const detailAlpha=Math.max(0,Math.min(1,(R.scale-1.3)/0.3));
         flBrainDeoverlap(R.nodesProj,detailAlpha>0.02?Math.max(30,flBrainLabelMinPx("aptitude",W,cv.clientWidth)*1.9):Math.max(15,flBrainLabelMinPx("aptitude",W,cv.clientWidth)*1.35),Math.max(150,flBrainLabelMinPx("aptitude",W,cv.clientWidth)*7))
           .sort((a,b)=>a.z-b.z).forEach(nd=>{
           const row=mode==="social"?socOf[nd.k]:heatOf[nd.k];
-          const col=mode==="social"?(flBrainSkill(nd.k)||{}).color:
-            row&&row.heat!=="skill"?FL_CLASS_HEAT[row.heat].color:
-            (flBrainSkill(nd.k)||{}).color;
-          const alpha=zw.aptitude*(sel&&sel!==nd.k?0.35:
+          const col=(flBrainSkill(nd.k)||{}).color; // domain colour
+          const alpha=Math.max(0.72,zw.aptitude)*(sel&&sel!==nd.k?0.35:
             0.55+0.45*Math.max(0,Math.min(1,(nd.z+1.2)/2.4)));
           const label=mode==="social"
             ?nd.short+(row&&row.sufficient?" · "+row.median:" · nemăsurat suficient")
@@ -36195,6 +36388,17 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
             drawLab(dl,nd.x,nd.y+4,flBrainLabelPx("evidence",10.5*fontScale,W,cv.clientWidth),"#E8E6F5",
               alpha*detailAlpha,"700");
           }
+        });
+      }
+      // v1079 priority ripples: heat overlay only, max one node per heat
+      if(mode==="teach"){
+        const seenHeat=new Set();const tNow=performance.now()/1000;
+        R.nodesProj.slice().sort((x,y)=>((heatOf[y.k]||{}).priority||0)-((heatOf[x.k]||{}).priority||0)).forEach(nd=>{
+          const row=heatOf[nd.k];if(!row||row.heat==="skill"||seenHeat.has(row.heat))return;
+          seenHeat.add(row.heat);const hc=FL_CLASS_HEAT[row.heat].color;
+          for(let i=0;i<3;i++){const ph=((tNow*(row.heat==="red"?0.55:row.heat==="orange"?0.4:0.28))+i/3)%1;
+            ctx.globalAlpha=(1-ph)*0.55;ctx.strokeStyle=hc;ctx.lineWidth=2;
+            ctx.beginPath();ctx.ellipse(nd.x,nd.y-10,(14+ph*42)*Math.sqrt(R.scale),(8+ph*24)*Math.sqrt(R.scale),0,0,7);ctx.stroke();}
         });
       }
       ctx.globalAlpha=1;
@@ -36317,11 +36521,11 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
         "💛 Social, încredere & creativitate")),
     mode==="teach"
       ?h("div",{style:{fontSize:12.5,color:"#A5A2C0",marginBottom:10,lineHeight:1.5}},
-        "Căldura arată prioritatea de predare din statistici (lacune deschise, câți elevi sunt afectați, cât de slabă e stăpânirea, cât de vechi sunt lacunele): ",
+        "Culoarea vie = aptitudinea. Undele colorate peste ea = prioritatea de predare (lacune deschise, elevi afectați, stăpânire, vechime): ",
         h("b",{style:{color:"#EF4444"}},"roșu ≥55 = de lucrat acum"),", ",
         h("b",{style:{color:"#FF7A1A"}},"portocaliu 38–54 = curând"),", ",
         h("b",{style:{color:"#FDE68A"}},"galben 22–37 = de urmărit"),
-        "; culoarea aptitudinii <22 = fără prioritate. Punctul colorat de lângă etichetă păstrează culoarea aptitudinii. Nu e o măsurătoare a creierului și nu e o etichetă pentru elevi. Apasă o zonă ca să vezi elevii cu lacune acolo.")
+        "; fără unde <22 = fără prioritate. Căldura nu mai înlocuiește culoarea domeniului. Nu e o măsurătoare a creierului și nu e o etichetă pentru elevi. Apasă o zonă ca să vezi elevii cu lacune acolo.")
       :h("div",{style:{fontSize:12.5,color:"#A5A2C0",marginBottom:10,lineHeight:1.5}},
         "Empatie, cooperare, reglare, bunătate, încredere, siguranță și creativitate — mediana clasei dintre elevii măsurați, în culorile lor; umplerea = mediana, conturul pal = nemăsurat suficient (sub 3 elevi măsurați sau sub 30%; fără ocazie ≠ zero). ",
         "Nu e o trăsătură a clasei și nu e clasament: fără nume, fără roșu de deficit. Culoarea = domeniul, nu emisfera. Apasă o zonă pentru detaliul agregat."),
@@ -36360,7 +36564,9 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
         h("div",{style:{fontSize:11.5,color:"#8A86A8",marginTop:7,lineHeight:1.5}},
           "Zoom: rotiță de mouse sau pinch cu două degete · trage = rotește · Shift+trage = mută vederea · apasă o zonă = elevii cu lacune acolo · dublu-click / dublă atingere = resetare."),
         h("div",{"data-fl":"class-brain-zoom-legend",style:{fontSize:11.5,color:"#C7C8E0",marginTop:6,lineHeight:1.55}},
-          "🔍 Zoom semantic: sub 110% Familii · 110–170% Aptitudini + prioritate · 170–240% Componente (lacune comune / sub-semne) · peste 240% Dovezi (cuvinte). Căldura priorității rămâne vizibilă de la Aptitudini în sus.")),
+          "🔍 Zoom semantic: sub 110% Familii · 110–170% Aptitudini + prioritate · 170–240% Componente (lacune comune / sub-semne) · peste 240% Dovezi (cuvinte). Undele priorității rămân vizibile peste culorile aptitudinilor."),
+        h("div",{"data-fl":"class-brain-aptitude-legend",style:{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}},
+          (mode==="social"?socSkills:ling).map(sk=>h("span",{key:sk.k,style:{fontSize:11.5,fontWeight:800,color:sk.color,border:"1px solid "+sk.color+"66",borderRadius:999,padding:"2px 8px"}},"● "+sk.short)))),
       h("div",{style:{flex:"1 1 280px",minWidth:260}},
         h("div",{style:{fontSize:12,fontWeight:900,letterSpacing:.4,color:"#F5C542",marginBottom:8}},
           mode==="social"?"SEMNE RECENTE ALE CLASEI":"PRIORITĂȚI ACUM"),
@@ -37324,7 +37530,7 @@ function FlGapVisibilityPanel({students,cls,updateStudents}){
     [students,cls&&cls.id]);
   const sum=React.useMemo(()=>flGapVisClassSummary(pool),[pool]);
   const view=React.useMemo(()=>flGapVisTeachingView(pool),[pool]);
-  const [warn,setWarn]=React.useState("");
+  const [warn,setWarn]=React.useState("");const [openPupil,setOpenPupil]=React.useState(null);const [showAllCommon,setShowAllCommon]=React.useState(false);const [showAllPrivate,setShowAllPrivate]=React.useState(false);
   const chip=(t,col)=>h("span",{key:t,style:{display:"inline-block",fontSize:11.5,
     fontWeight:800,padding:"3px 9px",borderRadius:999,margin:"2px 4px 2px 0",
     background:col+"22",color:col}},t);
@@ -37357,10 +37563,11 @@ function FlGapVisibilityPanel({students,cls,updateStudents}){
     view.common.length?h("div",{"data-fl":"gapvis-common",
       style:{fontSize:12.5,color:"#EDEBFF",lineHeight:1.7,marginTop:6}},
       h("b",null,"🌍 Lacune comune (fără nume): "),
-      view.common.slice(0,8).map(g=>g.label+" — "+g.count+"/"+g.classN+
+      view.common.slice(0,showAllCommon?999:8).map(g=>g.label+" — "+g.count+"/"+g.classN+
         " elevi"+(g.scope==="grup-mic"?" (grup mic)":"")).join(" · "))
       :h("div",{style:{fontSize:12.5,color:"#A5A2C0",marginTop:6}},
         "Nicio lacună comună peste prag acum."),
+    view.common.length>8?h("button",{"data-fl":"gapvis-common-expand",onClick:()=>setShowAllCommon(v=>!v),style:{marginTop:4,background:"none",border:"none",color:"#4ADE80",fontWeight:800,cursor:"pointer",fontSize:12}},showAllCommon?"Arată mai puține":"Arată toate ("+view.common.length+")"):null,
     view.showcase.length?h("div",{"data-fl":"gapvis-showcase",
       style:{fontSize:12.5,color:"#FDE68A",lineHeight:1.7,marginTop:6}},
       h("b",null,"🌟 Reușite de arătat clasei: "),
@@ -37368,13 +37575,17 @@ function FlGapVisibilityPanel({students,cls,updateStudents}){
     teach?null:h("div",{"data-fl":"gapvis-private",
       style:{fontSize:12,color:"#A5A2C0",lineHeight:1.7,marginTop:8}},
       h("b",{style:{color:"#EDEBFF"}},"🔒 Individuale (doar Privat): "),
-      sum.gaps.filter(g=>g.cat==="privata").slice(0,8).map(g=>
-        g.label+" ("+g.count+"/"+g.classN+")").join(" · ")||"—"),
+      sum.gaps.filter(g=>g.cat==="privata").slice(0,showAllPrivate?999:8).map(g=>
+        g.label+" ("+g.count+"/"+g.classN+")").join(" · ")||"—",
+      sum.gaps.filter(g=>g.cat==="privata").length>8?h("button",{"data-fl":"gapvis-private-expand",onClick:()=>setShowAllPrivate(v=>!v),style:{marginLeft:8,background:"none",border:"none",color:"#FCA5A5",fontWeight:800,cursor:"pointer",fontSize:12}},showAllPrivate?"Arată mai puține":"Arată toate ("+sum.gaps.filter(g=>g.cat==="privata").length+")"):null),
     teach?null:sum.features.length?h("div",{"data-fl":"gapvis-candidates",
       style:{marginTop:8}},
       h("div",{style:{fontSize:12.5,fontWeight:800,color:"#EDEBFF",marginBottom:4}},
         "🌟 Reușite candidate — „arată la clasă” cere și acordul elevului:"),
-      sum.features.slice(0,12).map(f=>h("div",{key:f.pupilId+f.id,
+      Object.values(sum.features.reduce((acc,f)=>{(acc[f.pupilId]=acc[f.pupilId]||{name:f.pupilName,items:[]}).items.push(f);return acc},{})).map(gr=>h("div",{key:gr.name},
+        h("button",{"data-fl":"gapvis-pupil-group",onClick:()=>setOpenPupil(openPupil===gr.name?null:gr.name),style:{background:"none",border:"none",color:"#EDEBFF",fontWeight:800,cursor:"pointer",fontSize:12.5,padding:"5px 0",textAlign:"left"}},
+          (openPupil===gr.name?"▾ ":"▸ ")+gr.name+" — "+gr.items.length+" reușite candidate"),
+        openPupil===gr.name?gr.items.map(f=>h("div",{key:f.pupilId+f.id,
         style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",
           fontSize:12.5,color:"#EDEBFF",padding:"4px 0",
           borderBottom:"1px solid #221D3A"}},
@@ -37385,7 +37596,7 @@ function FlGapVisibilityPanel({students,cls,updateStudents}){
             border:"1px solid #F5C542",fontSize:11.5,fontWeight:800,
             background:f.teacherMark?"rgba(245,197,66,.25)":"transparent",
             color:"#FDE68A"}},
-          f.teacherMark?"🌟 arătat la clasă ✓":"arată la clasă"))),
+          f.teacherMark?"🌟 arătat la clasă ✓":"arată la clasă"))):null)),
       warn?h("div",{"data-fl":"gapvis-warning",
         style:{fontSize:12.5,color:"#FCA5A5",marginTop:6,lineHeight:1.55}},warn):null)
       :h("div",{style:{fontSize:12,color:"#A5A2C0",marginTop:8}},
@@ -37474,6 +37685,24 @@ function flW3dApplyAction(st,a){
     var owned=(typeof petRoomOwned==="function"?petRoomOwned(st.petRoom||{}):(st.petRoom||{}).owned)||[];
     var keep=function(arr){return(Array.isArray(arr)?arr:[]).filter(function(id){return owned.includes(id)})};
     out.petRoom=Object.assign({},st.petRoom||{},{hidden:keep(a.room.hidden),wardrobeIn:keep(a.room.wardrobeIn),pos:(a.room.pos&&typeof a.room.pos==="object")?a.room.pos:(st.petRoom||{}).pos});
+  }else if(a.type==="sticker_buy"){
+    var sid=a.stickerId||a.itemId;var sdef=(typeof STICKERS!=="undefined"?STICKERS:[]).find(function(x){return x.id===sid});
+    if(!sdef)return{error:"abțibild necunoscut"};if(sdef.earnOnly)return{error:"earnOnly nu se cumpără din joc"};
+    var price=Math.round(Number(a.amount||a.price)||0);var cur=String(a.currency||"points");
+    if(cur==="aura"||cur==="aura_bani"||cur==="auraBani"){
+      if(price<=0||price>500)return{error:"preț Aura-bani invalid (1–500)"};
+      if(typeof flAuraBaniAdd!=="function"||(typeof flAuraBani==="function"?(flAuraBani(st)||0):0)<price)return{error:"Aura-bani insuficienți"};
+      var rr=flAuraBaniAdd(out,-price,a.id);if(!rr)return{error:"fără Buddy pentru Aura-bani"};out=rr;
+    }else{
+      if(price<=0||price>3000)return{error:"preț puncte invalid (1–3000)"};
+      if((st.points||0)<price)return{error:"puncte insuficiente"};
+      out.points=(st.points||0)-price;
+      out.pointsLog=[{id:a.id,delta:-price,reason:"🏝️ Market 3D: "+String(sdef.label||sid).slice(0,60),date:new Date().toISOString()},...(st.pointsLog||[])];
+    }
+    out.stickers=[...(out.stickers||st.stickers||[]),{stickerId:sid,at:new Date().toISOString(),via:"world3d-market",pricePaid:price,currency:cur}];
+  }else if(a.type==="letter_post"){
+    var txt=String(a.text||a.body||"").slice(0,500);if(!txt.trim())return{error:"scrisoare goală"};
+    out.world3dLetters=[...(st.world3dLetters||[]),{id:a.id,text:txt,at:new Date().toISOString(),status:"unread"}].slice(-50);
   }else return{error:"tip necunoscut: "+a.type};
   out.world3dApplied=[...(st.world3dApplied||[]),a.id].slice(-200);
   return{student:out};
@@ -37529,7 +37758,7 @@ function FlWorld3dAccess({student,updateStudents}){
   var _t=useState(""),paste=_t[0],setPaste=_t[1];
   async function loadPending(){if(!code)return;setStatus("Se caută acțiuni din joc…");
     try{var q=await firebase.firestore().collection("fluentopia-world3d-pending").where("code","==",code).get();
-      var list=[];q.forEach(function(d){var v=d.data();if(v.status==="pending")list.push(Object.assign({docId:d.id},v))});
+      var list=[];q.forEach(function(d){var v=d.data();if(v.status==="pending"&&["gap_open","gap_resolved","score_submit"].indexOf(v.type)<0)list.push(Object.assign({docId:d.id},v))});
       setPending(list);setStatus(list.length?list.length+" acțiuni în așteptare.":"Nicio acțiune în așteptare.")}
     catch(e){setStatus("Nu pot citi acțiunile (regula pending nepublicată?): "+String(e&&e.message||e))}}
   async function applyOne(a){
@@ -38537,7 +38766,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.049";
+const APP_VERSION="v3.053";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

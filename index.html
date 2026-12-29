@@ -12338,10 +12338,10 @@ function flBrainZoneColor(sk,hash,scale){
   return flBrainTint(flBrainMixColor(fam,sk.color,aptMix),tint);
 }
 function flBrainDeoverlap(labels,gapY,gapX){
-  const out=(labels||[]).map(L=>({...L})).sort((a,b)=>a.y-b.y);
+  const out=(labels||[]).slice(0,40).map(L=>({...L})).sort((a,b)=>a.y-b.y);
   for(let i=1;i<out.length;i++){
-    const b=out[i];let moved=true;
-    while(moved){moved=false;
+    const b=out[i];let moved=true,guard=0;
+    while(moved&&guard++<40){moved=false;
       for(let j=0;j<i;j++){const a=out[j];
         if(Math.abs(a.x-b.x)<(gapX||170)&&Math.abs(b.y-a.y)<(gapY||30)){
           b.y=a.y+(gapY||30);moved=true}}}
@@ -12628,12 +12628,13 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
     window.addEventListener("resize",onR);onR();
     return()=>window.removeEventListener("resize",onR)},[]);
   const [hover,setHover]=React.useState(null);
-  const pool=parentMode?(student?[student]:[]):(students||[]).filter(st=>{
+  const pool=React.useMemo(()=>parentMode?(student?[student]:[]):(students||[]).filter(st=>{
     const c=(classes||[]).find(x=>x.id===st.classId);
     if(!c||String(c.name).trim().toLowerCase()==="test")return false;
-    if(!teachMode&&pupilId!=="all")return st.id===pupilId; // Teaching: doar agregat
-    return clsId==="all"||st.classId===clsId});
-  const stats=flBrainStats(pool);
+    if(!teachMode&&pupilId!=="all")return st.id===pupilId;
+    return clsId==="all"||st.classId===clsId}),
+    [students,classes,clsId,pupilId,teachMode,parentMode,student]);
+  const stats=React.useMemo(()=>flBrainStats(pool),[pool]); // v1071 perf memo
   // v1051 audit: RAF draw reads latest stats/pool via refs, so colours
   // never go stale when pupil data changes without a dep change.
   const statsRef=React.useRef(stats);statsRef.current=stats;
@@ -12703,7 +12704,8 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       const hash=((Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453)%1+1)%1;
       pts.push({x,y,z,k:best,r:1.5+rnd()*2.1,hash});
     };
-    for(let i=0;i<6500;i++){
+    const SKILL_BY_K={};FL_BRAIN_SKILLS.forEach(s=>SKILL_BY_K[s.k]=s);
+    for(let i=0;i<2400;i++){
       const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
       let lx=r*Math.cos(th)*0.52,y=u*0.62,z=r*Math.sin(th)*0.95;
       const gyrus=1+0.055*Math.sin(11*lx+8*y+3*side)*Math.sin(9*z+6*lx)+0.03*Math.sin(17*z+13*y);
@@ -12711,18 +12713,25 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       if(y<-0.42)y=-0.42+(y+0.42)*0.35;
       addPt(side*(0.14+Math.abs(lx)),y+0.12,z);
     }
-    for(let i=0;i<900;i++){
+    for(let i=0;i<350;i++){
       const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
       addPt(side*(0.1+Math.abs(r*Math.cos(th)*0.34)),-0.62+u*0.2+0.015*Math.sin(40*u),-0.62+r*Math.sin(th)*0.3);
     }
-    for(let i=0;i<200;i++){
+    for(let i=0;i<80;i++){
       const a=rnd()*Math.PI*2,rr=rnd()*0.09;
       addPt(Math.cos(a)*rr,-0.62-rnd()*0.42,-0.28+Math.sin(a)*rr);
     }
-    const draw=()=>{
+    let lastFrame=0,frameEma=16,quality=1;const projBuf=pts.map(()=>({}));
+    const compCache=new Map();let compStats=null;
+    const draw=(ts)=>{
       if(!alive)return;
       const R=rotRef.current;
-      if(R.offscreen){raf=requestAnimationFrame(draw);return} // v1051: paused offscreen
+      if(R.offscreen){raf=setTimeout(()=>requestAnimationFrame(draw),250);return}
+      if(ts&&ts-lastFrame<33){raf=requestAnimationFrame(draw);return} // 30fps cap
+      const frameDt=lastFrame?ts-lastFrame:16;lastFrame=ts||0;
+      frameEma=frameEma*0.9+Math.min(100,frameDt)*0.1;
+      if(frameEma>55&&quality>0.45)quality=Math.max(0.45,quality-0.15); // watchdog degrade
+      else if(frameEma<28&&quality<1)quality=Math.min(1,quality+0.02);
       const stats=statsRef.current,pool=poolRef.current;
       if(!R.drag&&!R.paused)R.y+=0.004;
       R.scale+=(R.tScale-R.scale)*0.22;
@@ -12741,17 +12750,17 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         const q=project(nd.c[0],nd.c[1],nd.c[2]);
         return{k:nd.k,x:q.x,y:q.y,z:q.z,r:nd.c[3]*S*R.scale*q.persp};
       });
-      const proj=pts.map(p=>{
-        const q=project(p.x,p.y,p.z);
-        return{x:q.x,y:q.y,z:q.z,r:p.r*S/215*q.persp*Math.sqrt(R.scale),k:p.k,hash:p.hash};
-      }).sort((a,b)=>a.z-b.z);
+      const stride=quality<0.6?3:quality<0.85?2:1;let pn=0;
+      for(let i=0;i<pts.length;i+=stride){const p=pts[i],q=project(p.x,p.y,p.z),o=projBuf[pn++];
+        o.x=q.x;o.y=q.y;o.z=q.z;o.r=p.r*S/215*q.persp*Math.sqrt(R.scale)*1.35;o.k=p.k;o.hash=p.hash}
+      const proj=projBuf.slice(0,pn).sort((a,b)=>a.z-b.z);
       proj.forEach(p=>{
         let alpha=0.35+0.65*((p.z+1.2)/2.4);
         if(p.k&&!flDomainVisible(domain,p.k))alpha*=0.07;
         if(sel&&sel!==p.k)alpha*=0.22;
         ctx.globalAlpha=alpha;
         const rr=Math.max(0.7,p.r);
-        const sk=p.k?flBrainSkill(p.k):null;
+        const sk=p.k?SKILL_BY_K[p.k]:null;
         // v1068: cognition points are drawn as their palette shape
         // (colour+shape); other families stay round points and deep
         // structures stay diamonds (drawn separately below).
@@ -12853,9 +12862,10 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
           const cap=phoneBrain?3:parentMode?4:6;
           const cands=deepCands.slice(0,cap);
           let clabs=[],elabs=[];
+          if(compStats!==stats){compCache.clear();compStats=stats}
           cands.forEach(a=>{
-            const comps=flBrainComponents(a.sk,stats[a.sk.k],parentMode)
-              .slice(0,3);
+            let comps=compCache.get(a.sk.k);
+            if(!comps){comps=flBrainComponents(a.sk,stats[a.sk.k],parentMode).slice(0,3);compCache.set(a.sk.k,comps)}
             comps.forEach((c,i)=>{
               clabs.push({text:"· "+c.label,x:a.x,y:a.y+52*fontScale+i*30*fontScale,
                 z:a.z,color:flBrainTint(a.sk.color,(i-1)*0.18),
@@ -12893,10 +12903,9 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
                 ?flBrainDetailLine(sk,stats[sk.k],parentMode):null,
               detailAlpha,x:a.x,y:a.y,z:a.z,persp:a.persp};
           });
-          if(phoneBrain){
-            const front=[...labs].sort((a,b)=>b.z-a.z).slice(0,4);
-            labs=labs.filter(L=>L.k===sel||front.includes(L));
-          }
+          {const capL=phoneBrain?4:quality<0.7?8:12;
+           const front=[...labs].sort((a,b)=>b.z-a.z).slice(0,capL);
+           labs=labs.filter(L=>L.k===sel||front.includes(L));}
           labs=flBrainDeoverlap(labs,phoneBrain?44:30,phoneBrain?240:170);
           labs.sort((a,b)=>a.z-b.z).forEach(L=>{
             const isSel=sel===L.k;
@@ -35995,19 +36004,91 @@ function flW3dManifest(st,code,rg){
   var stage=(typeof petStageForGrowth==="function"?petStageForGrowth(pet.growth||0):pet.stage)||0;
   var m={schema:1,schemaName:"fluentopia-bridge",kind:"fluentopia-world3d-bridge",code:code,codeHash:flW3dChecksum({code:code}),
     gameName:st.gameName||"Explorer",
-    buddy:{species:pet.species||null,stage:stage,growth:pet.growth||0,name:pet.name||null},
-    pet:{species:pet.species||null,stage:stage,growth:pet.growth||0,name:pet.name||null},
+    buddy:{species:pet.species||null,stage:stage,growth:pet.growth||0,name:pet.name||null,hibernating:!!pet.hibernating,wakeMeals:pet.wakeMeals||0,sick:(typeof petIsSick==="function"&&petIsSick(pet))?pet.sick:null,nightOwl:!!pet.nightOwl,sleepWindow:pet.nightOwl?null:{from:22,to:7},lastFed:pet.lastFed||null,shieldUntil:pet.shieldUntil||null,doubleMeals:pet.doubleMeals||0,rainbow:!!pet.rainbow,sparkle:!!pet.sparkle},
+    pet:{species:pet.species||null,stage:stage,growth:pet.growth||0,name:pet.name||null,hibernating:!!pet.hibernating,nightOwl:!!pet.nightOwl},
     level:st.auraLevel||null,mode:st.simpleNav?"simple":(st.abcSupport?"abc":"standard"),
     points:st.points||0,auraBani:bani,
     stickers:stickers,binders:binders,trophies:trophies,
+    potions:(function(){var u={},x={};(Array.isArray(st.stickers)?st.stickers:[]).forEach(function(e){var id=e&&(e.stickerId||e.id);var d=defs[id];if(d&&d.petItem){if(e.used)x[id]=(x[id]||0)+1;else u[id]=(u[id]||0)+1}});return{unused:u,used:x}})(),
     room:{theme:room.theme||room.bg||null,themes:room.themes||[],owned:ownedIds,ownedItems:roomOwned,layout:room.layout||{},pos:room.pos||{},hidden:room.hidden||[],wardrobe:roomOwned.filter(function(x){return x.wardrobe}).map(function(x){return x.id}),wardrobeIn:room.wardrobeIn||[],sel:room.sel||{}},
     readingGarden:rg||null,
     totals:{points:st.points||0,auraBani:bani,stickers:Object.values(stickers).reduce(function(a,b){return a+b},0)},
     issuedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+90*864e5).toISOString()};
   m.checksum=flW3dChecksum(Object.assign({},m));return m}
+
+/* v1071 write-back ledger: game actions are PENDING until teacher applies
+   here. Idempotent by action.id (student.world3dApplied + pointsLog id +
+   Aura-bani coinMuts). Guards mirror app: petItemCanUse, used stickers,
+   earnOnly never granted/spent by game, caps, balance, expiry. */
+function flW3dApplyAction(st,a){
+  if(!st||!a||!a.id||!a.type)return{error:"acțiune invalidă"};
+  if((st.world3dApplied||[]).includes(a.id))return{student:st,duplicate:true};
+  if(a.expiresAt&&Date.now()>new Date(a.expiresAt).getTime())return{error:"acțiune expirată"};
+  var today=(typeof todayStr==="function"?todayStr():new Date().toISOString().slice(0,10));
+  var plus3=new Date(Date.now()+3*864e5).toISOString().slice(0,10);
+  var out=Object.assign({},st),pets=(st.pets||[]).map(function(p){return Object.assign({},p)});
+  var wi=pets.findIndex(function(p){return p.id===st.workPetId});if(wi<0)wi=0;
+  if(a.type==="potion_use"||a.type==="burger_eat"){
+    var itemId=a.type==="burger_eat"?"burger":a.itemId;
+    var def=(typeof STICKERS!=="undefined"?STICKERS:[]).find(function(x){return x.id===itemId});
+    if(!def||(!def.petItem&&itemId!=="burger"))return{error:"obiect necunoscut"};
+    if(def.earnOnly)return{error:"earnOnly nu se consumă din joc"};
+    var idx=(st.stickers||[]).findIndex(function(e){return e&&e.stickerId===itemId&&!e.used});
+    if(idx<0)return{error:"nu mai are "+itemId+" nefolosit"};
+    if(!pets[wi])return{error:"fără Buddy"};
+    if(typeof petItemCanUse==="function"&&!petItemCanUse(itemId,pets[wi])[0])return{error:petItemCanUse(itemId,pets[wi])[1]||"nu se poate folosi acum"};
+    var eff={pillTummy:function(p){p.sick=null},firstAid:function(p){p.sick=null;p.happyFill=Date.now()},
+      potionWake:function(p){p.hibernating=false;p.wakeMeals=0;p.wakeLast=null;p.wakeAt=today},
+      hungerShield:function(p){p.shieldUntil=p.shieldUntil&&p.shieldUntil>today?new Date(new Date(p.shieldUntil+"T00:00:00").getTime()+3*864e5).toISOString().slice(0,10):plus3},
+      happyDrops:function(p){p.happyFill=Date.now()},goldenBowl:function(p){p.doubleMeals=(p.doubleMeals||0)+3},
+      magicSoup:function(p){p.growth=(p.growth||0)+20},evolveCandy:function(p){p.growth=(p.growth||0)+40},
+      rainbowShampoo:function(p){p.rainbow=true;p.rainbowOn=true},sparkleAura:function(p){p.sparkle=true;p.sparkleOn=true},
+      nightLight:function(p){p.nightOwl=true},partyPopper:function(p){p.partyStamp=Date.now()},
+      burger:function(p){var n=p.burgerDay===today?p.burgerN||0:0;if(n>=1){p.burgerDay=today;p.burgerN=n+1;p.burgerStamp=Date.now();p.sick={since:today,kind:"tummy"}}else{var fed=p.lastFed===today;p.lastFed=today;p.growth=(p.growth||0)+(fed?2:5);p.happyFill=Date.now();p.burgerDay=today;p.burgerN=1;p.burgerStamp=Date.now()}}}[itemId];
+    if(!eff)return{error:"fără efect definit"};
+    eff(pets[wi]);out.pets=pets;
+    out.stickers=itemId==="burger"?st.stickers.filter(function(_,i){return i!==idx}):st.stickers.map(function(e,i){return i===idx?Object.assign({},e,{used:true,usedAt:new Date().toISOString(),usedOn:pets[wi].id,via:"world3d"}):e});
+  }else if(a.type==="points_spend"){
+    var amt=Math.round(Number(a.amount)||0);
+    if(amt<=0||amt>500)return{error:"sumă puncte invalidă (1–500)"};
+    if((st.points||0)<amt)return{error:"puncte insuficiente"};
+    out.points=(st.points||0)-amt;
+    out.pointsLog=[{id:a.id,delta:-amt,reason:"🏝️ Fluentopia 3D: "+String(a.label||"cumpărare").slice(0,60),date:new Date().toISOString()},...(st.pointsLog||[])];
+  }else if(a.type==="aura_bani"){
+    var n=Math.round(Number(a.amount)||0);
+    if(!n||Math.abs(n)>200)return{error:"sumă Aura-bani invalidă (±200)"};
+    if(typeof flAuraBaniAdd!=="function")return{error:"Aura-bani indisponibil"};
+    if(n<0&&(typeof flAuraBani==="function"?(flAuraBani(st)||0):0)<-n)return{error:"Aura-bani insuficienți"};
+    var r=flAuraBaniAdd(out,n,a.id);if(!r)return{error:"fără Buddy pentru Aura-bani"};out=r;
+  }else if(a.type==="room_layout"){
+    if(!a.room||typeof a.room!=="object")return{error:"layout invalid"};
+    var owned=(typeof petRoomOwned==="function"?petRoomOwned(st.petRoom||{}):(st.petRoom||{}).owned)||[];
+    var keep=function(arr){return(Array.isArray(arr)?arr:[]).filter(function(id){return owned.includes(id)})};
+    out.petRoom=Object.assign({},st.petRoom||{},{hidden:keep(a.room.hidden),wardrobeIn:keep(a.room.wardrobeIn),pos:(a.room.pos&&typeof a.room.pos==="object")?a.room.pos:(st.petRoom||{}).pos});
+  }else return{error:"tip necunoscut: "+a.type};
+  out.world3dApplied=[...(st.world3dApplied||[]),a.id].slice(-200);
+  return{student:out};
+}
 function FlWorld3dAccess({student,updateStudents}){
   var h=React.createElement,useState=React.useState;
   var _s=useState(""),status=_s[0],setStatus=_s[1];
+  var _p=useState([]),pending=_p[0],setPending=_p[1];
+  var _t=useState(""),paste=_t[0],setPaste=_t[1];
+  async function loadPending(){if(!code)return;setStatus("Se caută acțiuni din joc…");
+    try{var q=await firebase.firestore().collection("fluentopia-world3d-pending").where("code","==",code).get();
+      var list=[];q.forEach(function(d){var v=d.data();if(v.status==="pending")list.push(Object.assign({docId:d.id},v))});
+      setPending(list);setStatus(list.length?list.length+" acțiuni în așteptare.":"Nicio acțiune în așteptare.")}
+    catch(e){setStatus("Nu pot citi acțiunile (regula pending nepublicată?): "+String(e&&e.message||e))}}
+  async function applyOne(a){
+    var res=flW3dApplyAction(student,a);
+    if(res.error){setStatus("Respinsă: "+res.error);return}
+    if(updateStudents&&!res.duplicate)updateStudents(function(list){return list.map(function(x){return x.id===student.id?res.student:x})});
+    if(a.docId){try{await firebase.firestore().collection("fluentopia-world3d-pending").doc(a.docId).update({status:res.duplicate?"duplicate":"applied",appliedAt:new Date().toISOString()})}catch(e){}}
+    setPending(pending.filter(function(x){return x.id!==a.id}));
+    setStatus(res.duplicate?"Deja aplicată (idempotent).":"✓ Aplicată. Republică manifestul ca jocul să vadă noul adevăr.");}
+  function importPaste(){try{var v=JSON.parse(paste);var arr=Array.isArray(v)?v:(v.actions||[]);
+    setPending(arr.filter(function(a){return a&&a.id&&a.type}));setStatus(arr.length+" acțiuni importate din ledger.")}
+    catch(e){setStatus("Ledger invalid: "+String(e&&e.message||e))}}
   var code=student.world3dCode||null;
   async function publish(c){
     var rg=null;
@@ -36032,6 +36113,15 @@ function FlWorld3dAccess({student,updateStudents}){
       h("button",{onClick:function(){create(false)},style:{padding:"9px 16px",borderRadius:8,border:"none",cursor:"pointer",background:"#9B3CE0",color:"#fff",fontWeight:700}},code?"🔄 Regenerează codul":"✨ Creează cod automat"),
       code?h("button",{onClick:async function(){setStatus("Se republică manifestul…");try{await publish(code);setStatus("✓ Manifest republicat și verificat prin recitire.")}catch(e){if(typeof flSysError==="function")flSysError("connect/manifest","republish-failed",{classId:student.classId,msg:String(e&&e.message||e)});setStatus("Eroare la republicare: "+String(e&&e.message||e))}},style:{padding:"9px 16px",borderRadius:8,border:"none",cursor:"pointer",background:"#14532D",color:"#fff",fontWeight:700}},"♻️ Republică manifestul"):null,h("button",{onClick:function(){create(true)},style:{padding:"9px 16px",borderRadius:8,border:"none",cursor:"pointer",background:"#221D3A",color:"#fff",fontWeight:700}},"Creare manuală")),
     status&&h("p",{style:{color:"#F5C542",fontSize:12,marginTop:8}},status),
+    code?h("div",{style:{marginTop:14,borderTop:"1px solid #221D3A",paddingTop:12},"data-fl":"world3d-pending"},
+      h("div",{style:{fontSize:13,color:"#FDE68A",fontWeight:800,marginBottom:6}},"🧾 Acțiuni din joc în așteptare"),
+      h("p",{style:{color:"#8A86A8",fontSize:12,lineHeight:1.5}},"Poțiuni folosite, cheltuieli și layout din joc NU se aplică singure. Le verifici și le aplici tu aici; aplicarea e idempotentă."),
+      h("button",{onClick:loadPending,style:{padding:"8px 14px",borderRadius:8,border:"none",cursor:"pointer",background:"#221D3A",color:"#fff",fontWeight:700}},"🔎 Caută acțiuni pending"),
+      pending.map(function(a){return h("div",{key:a.id,style:{display:"flex",gap:8,alignItems:"center",marginTop:8,flexWrap:"wrap"}},
+        h("span",{style:{color:"#EDEBFF",fontSize:12.5}},a.type+" · "+(a.itemId||a.label||a.amount||"")+" · "+String(a.at||"").slice(0,16)),
+        h("button",{onClick:function(){applyOne(a)},style:{padding:"6px 12px",borderRadius:8,border:"none",cursor:"pointer",background:"#14532D",color:"#fff",fontWeight:700}},"✓ Aplică"))}),
+      h("textarea",{value:paste,onChange:function(e){setPaste(e.target.value)},placeholder:"…sau lipește ledgerul JSON exportat din joc",style:{width:"100%",minHeight:56,marginTop:10,background:"#0F0C1C",color:"#EDEBFF",border:"1px solid #2E2850",borderRadius:8,padding:8}}),
+      h("button",{onClick:importPaste,style:{padding:"8px 14px",borderRadius:8,border:"none",cursor:"pointer",background:"#221D3A",color:"#fff",fontWeight:700,marginTop:6}},"Importă ledger")):null,
     h("p",{style:{color:"#6E6A8C",fontSize:12,marginTop:8,lineHeight:1.5}},"Manifestul publicat nu conține nume real, clasă sau rezultate: doar nume de joc, Buddy, nivel/mod, puncte, Aura-bani, abțibilduri și camera Aura. Valabil 90 de zile."))
 }
 /*FL_W3DACCESS:END*/
@@ -36994,7 +37084,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.041";
+const APP_VERSION="v3.043";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

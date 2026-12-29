@@ -11189,6 +11189,7 @@ function FlBrainDocs({parentMode}){
       "Culorile reci arată engleza: colorat = ce poate deja, gri = exersăm împreună. ",
       "Culorile calde și fuchsia arată semne recente: cum se simte, cum lucrează cu ceilalți și ce creează. ",
       "Apăsați o aptitudine ca să vedeți ce poate, ce urmează și cum puteți ajuta acasă. ",
+      "Comutatorul Limbaj / Creștere și creativitate arată pe rând engleza și creșterea copilului. ",
       "Detaliile de măsurătoare rămân la profesor; aici vedeți povestea simplă a copilului dumneavoastră."),
     FL_BRAIN_SKILLS.map(row));
   return h("div",{style:{fontSize:13,color:"#C7C8E0",lineHeight:1.65}},
@@ -11196,6 +11197,7 @@ function FlBrainDocs({parentMode}){
       "Aceasta este o hartă educațională schematică a unui creier 3D, nu o scanare medicală, nu un diagnostic și nu măsoară activitatea creierului copilului. ",
       FL_BRAIN_LEGEND+" ",FL_BRAIN_OVERLAP+" ",
       "Funcțiile sunt rețele de zone care lucrează împreună, cu variație individuală. Structurile profunde (amigdala, striat, BNST/PAG) sunt desenate ca romburi schematice, nu ca suprafață corticală; zonele mediale stau pe linia mediană. ",
+      "Comutatorul de domeniu (Toate / 🎯 Lingvistic / 💛 Social, încredere & creativitate) filtrează harta, legenda și panourile de acuratețe; zoom-ul se păstrează. La părinte comutatorul e simplu: Limbaj / Creștere și creativitate. ",
       "Diferențiere a reprezentării: părintele vede povestea simplă (benzi, cuvinte, exemple recente, ajutor acasă), profesorul vede măsurătoarea completă (scoruri cu intervale, sub-semne, ponderi, n/n_ef, diversitate, porți, zone/emisfere, formule)."),
     h("p",{style:{margin:"0 0 8px"}},
       "Culoarea separă domeniul: rece = lingvistic, cald = social/emoțional — o legendă aleasă de noi, nu o afirmație despre emisfere. ",
@@ -11307,6 +11309,34 @@ function flBrainSpotInfo(sk,r,parentMode){
   return{title:sk.label,color:sk.color,region:sk.region,fn:sk.fn,
     headline:headline,lines:lines,greyNote:greyNote};
 }
+// v1046: domain switch everywhere relevant (Mr Vale likes the class-brain
+// switch). Domains: ling = 7 linguistic aptitudes; social = social +
+// confidence/speaking-safety (affect) + creativity. Colour = domain, not
+// hemisphere. Teacher: Toate | Lingvistic | Social...; parent: simple
+// Limbaj | Creștere și creativitate (fewer-details rule).
+const FL_DOMAIN_SWITCH_TEACHER=[
+  {id:"all",label:"Toate"},
+  {id:"ling",label:"🎯 Lingvistic"},
+  {id:"social",label:"💛 Social, încredere & creativitate"}];
+const FL_DOMAIN_SWITCH_PARENT=[
+  {id:"ling",label:"Limbaj"},
+  {id:"social",label:"Creștere și creativitate"}];
+function flDomainOf(skill){
+  const fam=(skill&&typeof skill==="object")?skill.family:null;
+  const k=typeof skill==="string"?skill:(skill&&skill.k);
+  if(fam==="ling")return "ling";
+  if(fam)return "social";
+  const sk=(typeof FL_BRAIN_SKILLS!=="undefined")?
+    FL_BRAIN_SKILLS.find(x=>x.k===k):null;
+  return sk?(sk.family==="ling"?"ling":"social"):"social";
+}
+function flDomainVisible(domain,skill){
+  if(!domain||domain==="all")return true;
+  return flDomainOf(skill)===domain;
+}
+function flDomainSkills(domain){
+  return FL_BRAIN_SKILLS.filter(sk=>flDomainVisible(domain,sk)).map(sk=>sk.k);
+}
 function FlDigBrain({students,classes,student,parentMode}){
   const h=React.createElement;
   const realClasses=(classes||[]).filter(c=>String(c.name).trim().toLowerCase()!=="test");
@@ -11314,6 +11344,16 @@ function FlDigBrain({students,classes,student,parentMode}){
   const [sel,setSel]=React.useState(null);const [panel,setPanel]=React.useState(parentMode?null:"docs");
   const [paused,setPaused]=React.useState(false);
   const [showLabels,setShowLabels]=React.useState(()=>{try{return localStorage.getItem("fl-brain-labels")!=="0"}catch(e){return true}});
+  const [domain,setDomain]=React.useState(()=>{try{
+    const v=localStorage.getItem(parentMode?"fl-brain-domain-parent":"fl-brain-domain-teacher");
+    if(parentMode)return v==="social"?"social":"ling";
+    return ["all","ling","social"].includes(v)?v:"all";
+  }catch(e){return parentMode?"ling":"all"}});
+  const pickDomain=(d)=>{
+    setDomain(d);
+    try{localStorage.setItem(parentMode?"fl-brain-domain-parent":"fl-brain-domain-teacher",d)}catch(e){}
+    if(sel&&!flDomainVisible(d,sel)){setSel(null);setSpot(null);setHover(null)}
+  };
   const rotRef=React.useRef({x:-0.35,y:0.6,drag:false,lx:0,ly:0,paused:false,
     scale:1,tScale:1,panX:0,panY:0,tPanX:0,tPanY:0,nodesProj:[]});
   const canvasRef=React.useRef(null);
@@ -11420,6 +11460,7 @@ function FlDigBrain({students,classes,student,parentMode}){
       }).sort((a,b)=>a.z-b.z);
       proj.forEach(p=>{
         let alpha=0.35+0.65*((p.z+1.2)/2.4);
+        if(p.k&&!flDomainVisible(domain,p.k))alpha*=0.07;
         if(sel&&sel!==p.k)alpha*=0.22;
         ctx.globalAlpha=alpha;
         const rr=Math.max(0.7,p.r);
@@ -11441,6 +11482,7 @@ function FlDigBrain({students,classes,student,parentMode}){
         const q=project(nd.c[0],nd.c[1],nd.c[2]);
         const sk=flBrainSkill(nd.k),r=stats[nd.k];
         let alpha=0.35+0.65*Math.max(0,Math.min(1,(q.z+1.2)/2.4));
+        if(!flDomainVisible(domain,nd.k))alpha*=0.07;
         if(sel&&sel!==nd.k)alpha*=0.25;
         ctx.globalAlpha=alpha;
         const d=13*Math.sqrt(R.scale)*q.persp;
@@ -11456,7 +11498,7 @@ function FlDigBrain({students,classes,student,parentMode}){
       if(showLabels){
         // v1038: floating aptitude words at each skill's primary node,
         // coloured per skill, depth-faded, de-overlapped vertically.
-        const labs=FL_BRAIN_SKILLS.map(sk=>{
+        const labs=FL_BRAIN_SKILLS.filter(sk=>flDomainVisible(domain,sk)).map(sk=>{
           const n=sk.nodes.find(nn=>nn[4]!=="D")||sk.nodes[0];
           const q=project(n[0]*1.12,n[1]+0.06,n[2]*1.12);
           const dx=q.x-W/2,dy=q.y-H/2,dl=Math.max(1,Math.hypot(dx,dy));
@@ -11504,7 +11546,7 @@ function FlDigBrain({students,classes,student,parentMode}){
       ctx.globalAlpha=1;raf=requestAnimationFrame(draw);
     };
     draw();return()=>{alive=false;cancelAnimationFrame(raf)};
-  },[clsId,pupilId,sel,parentMode,showLabels,student&&student.id]);
+  },[clsId,pupilId,sel,parentMode,showLabels,domain,student&&student.id]);
   const pupils=(students||[]).filter(st=>clsId==="all"||st.classId===clsId);
   const selStyle={background:"#17122A",color:"#fff",border:"1px solid #2E2850",borderRadius:10,padding:"8px 10px",fontWeight:700};
   const btn=(id,label)=>h("button",{key:id,onClick:()=>setPanel(panel===id?null:id),
@@ -11525,7 +11567,7 @@ function FlDigBrain({students,classes,student,parentMode}){
       h("thead",null,h("tr",null,
         ["Aptitudine","Scor","Deschise","În revizie","Învățate","Dovezi","Ultima măsurătoare","Învechite >21z","Fără mastery","Încredere"]
           .map(t=>h("th",{key:t,style:{textAlign:"left",padding:"6px 8px",borderBottom:"1px solid #3B3757",color:"#A5A2C0"}},t)))),
-      h("tbody",null,FL_BRAIN_SKILLS.map(s=>{const r=stats[s.k];
+      h("tbody",null,FL_BRAIN_SKILLS.filter(s=>flDomainVisible(domain,s)).map(s=>{const r=stats[s.k];
         return h("tr",{key:s.k},[s.label,r.score==null?(s.family==="ling"?"fără date":"adunăm semne"):r.score+"%",
           s.family==="ling"?r.open:"—",s.family==="ling"?r.review:"—",
           s.family==="ling"?r.learned:"—",
@@ -11533,9 +11575,9 @@ function FlDigBrain({students,classes,student,parentMode}){
           s.family==="ling"?r.stale:"—",s.family==="ling"?r.missingMastery:"—",r.confidence]
           .map((v,i)=>h("td",{key:i,style:{padding:"6px 8px",borderBottom:"1px solid #221D3A",
             color:i===1?s.color:"#E8E6F5",fontWeight:i===1?900:600}},String(v))))}))),
-    h("div",{style:{fontSize:12,color:"#FDBA74",lineHeight:1.6,marginTop:8}},
+    domain==="ling"?null:h("div",{style:{fontSize:12,color:"#FDBA74",lineHeight:1.6,marginTop:8}},
       "Rândurile sociale: scor doar din date reale (generozitate relativă, premiu, sondaj 4 întrebări), încredere scăzută, 1 eveniment. „Dovezi” la social = piese de evidență (răspunsuri + comportament); elevi măsurați în Acoperire & surse. Sac posibil blocat fără sondaj rămâne nemapat (regula Antonio)."),
-    h("div",{style:{fontSize:12,color:"#FDE68A",lineHeight:1.6,marginTop:8}},
+    domain==="ling"?null:h("div",{style:{fontSize:12,color:"#FDE68A",lineHeight:1.6,marginTop:8}},
       "Încredere în sine + siguranță în vorbire: compozit din semne observabile, ponderi renormalizate, nemapat sub 3 tipuri de semnal sau fără activitate recentă (60 de zile). Sub-semne: ",
       FL_BRAIN_SKILLS.filter(s=>s.family==="affect").map(s=>{const r=stats[s.k];
         const subs=Object.values(r.sub||{}).map(sv=>
@@ -11558,7 +11600,7 @@ function FlDigBrain({students,classes,student,parentMode}){
       h("thead",null,h("tr",null,
         ["Aptitudine","Estimare","Interval 80%","n","n_ef","Vârstă mediană dovezi","Diversitate surse","Sesiuni","Poartă"]
           .map(t=>h("th",{key:t,style:{textAlign:"left",padding:"6px 8px",borderBottom:"1px solid #3B3757",color:"#A5A2C0"}},t)))),
-      h("tbody",null,FL_BRAIN_SKILLS.map(sk=>{const a=acc.per[sk.k];
+      h("tbody",null,FL_BRAIN_SKILLS.filter(sk=>flDomainVisible(domain,sk)).map(sk=>{const a=acc.per[sk.k];
         return h("tr",{key:sk.k},[sk.label,
           a.score==null?"încă adunăm semne":a.score+"%",
           a.interval?a.interval.lo+"–"+a.interval.hi+"% (lățime "+a.interval.width+")":"—",
@@ -11569,19 +11611,20 @@ function FlDigBrain({students,classes,student,parentMode}){
             color:i===1?sk.color:"#E8E6F5",fontWeight:i===1?900:600}},String(v))))}))),
     h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.7,marginTop:10}},
       h("b",{style:{color:"#fff"}},"Zone (matrice fracționară M, rânduri cu suma 1; raport de dublu-numărare = "+acc.doubleCount+" prin construcție): "),
-      Object.values(acc.zones).sort((x,y)=>y.nEff-x.nEff)
+      Object.values(acc.zones).filter(z=>z.skills.some(k=>flDomainVisible(domain,k))).sort((x,y)=>y.nEff-x.nEff)
         .map(z=>z.zone+" n_ef "+z.nEff+(z.estimate!=null?", estimare "+z.estimate+"%":""))
         .join(" · ")),
     h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.7,marginTop:6}},
       h("b",{style:{color:"#fff"}},"Suprapuneri zone (Jaccard ≥0,25 — dovezi împărțite fracționar, nu dublate): "),
-      acc.overlap.length?acc.overlap.map(o=>o.a+"–"+o.b+" J="+o.J).join(" · "):"niciuna peste prag"),
+      (()=>{const ov=acc.overlap.filter(o=>flDomainVisible(domain,o.a)&&flDomainVisible(domain,o.b));
+        return ov.length?ov.map(o=>o.a+"–"+o.b+" J="+o.J).join(" · "):"niciuna peste prag în domeniul ales"})()),
     h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.7,marginTop:6}},
       h("b",{style:{color:"#fff"}},"Emisfere — lateralizarea dovezilor din curriculum, NU a creierului copilului ",
         "(LI=(E_stânga−E_dreapta)/(E_stânga+E_dreapta); medial/profund raportate separat): "),
-      FL_BRAIN_SKILLS.map(sk=>{const e=acc.hemi[sk.k];
+      FL_BRAIN_SKILLS.filter(sk=>flDomainVisible(domain,sk)).map(sk=>{const e=acc.hemi[sk.k];
         return sk.short+" LI "+(e.LI==null?"—":(Math.round(e.LI*100)/100))+
           " (S "+e.L+" · D "+e.R+" · medial "+e.M+" · profund "+e.D+")"}).join(" · ")),
-    h("div",{style:{fontSize:12.5,color:"#F5D0FE",lineHeight:1.7,marginTop:10}},
+    domain==="ling"?null:h("div",{style:{fontSize:12.5,color:"#F5D0FE",lineHeight:1.7,marginTop:10}},
       h("b",{style:{color:"#fff"}},"🎨 Creativitate — sub-semne (medie pe elevi măsurați, fără clasament): "),
       (()=>{const r=stats.CREATIVITATE;
         const subs=Object.values(r.sub||{}).map(sv=>
@@ -11644,6 +11687,17 @@ function FlDigBrain({students,classes,student,parentMode}){
     style:{background:"#141026",border:"1px solid #A78BFA55",borderRadius:16,padding:"16px 18px",marginBottom:16}},
     h("div",{style:{fontSize:16,fontWeight:900,color:"#fff",marginBottom:6}},title),
     h("div",{style:{fontSize:12.5,color:"#A5A2C0",lineHeight:1.6,marginBottom:10}},subtitle),
+    h("div",{"data-fl":parentMode?"parent-domain-switch":"teacher-domain-switch",
+      style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}},
+      (parentMode?FL_DOMAIN_SWITCH_PARENT:FL_DOMAIN_SWITCH_TEACHER).map(o=>
+        h("button",{key:o.id,"data-fl":"domain-switch-"+o.id,
+          onClick:()=>pickDomain(o.id),
+          style:{background:domain===o.id?"rgba(139,92,246,.35)":"rgba(139,92,246,.08)",
+            color:"#E8E6F5",border:"1px solid "+(domain===o.id?"#A78BFA":"#2E2850"),
+            borderRadius:10,padding:"7px 12px",fontWeight:800,cursor:"pointer",fontSize:13}},
+          o.label)),
+      parentMode?h("span",{style:{fontSize:12,color:"#A5A2C0",alignSelf:"center"}},
+        domain==="ling"?"Engleza copilului, pe aptitudini.":"Cum crește: cu ceilalți, încredere și ce creează."):null),
     parentMode?null:h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:10}},
       h("select",{value:clsId,onChange:e=>{setClsId(e.target.value);setPupilId("all")},style:selStyle},
         h("option",{value:"all"},"Toate clasele"),realClasses.map(c=>h("option",{key:c.id,value:c.id},c.name))),
@@ -11692,7 +11746,8 @@ function FlDigBrain({students,classes,student,parentMode}){
         if(!R.drag){
           if(e.pointerType==="mouse"){
             const [hx,hy]=toCanvas(e.clientX,e.clientY);
-            const hit=flBrainHitTest(R.nodesProj,hx,hy);
+            const hit0=flBrainHitTest(R.nodesProj,hx,hy);
+            const hit=hit0&&flDomainVisible(domain,hit0.k)?hit0:null;
             if(hit){
               const sk2=flBrainSkill(hit.k);
               const hv={k:hit.k,text:(sk2.short||sk2.label)+" · "+
@@ -11728,7 +11783,8 @@ function FlDigBrain({students,classes,student,parentMode}){
         const rect=cv.getBoundingClientRect();
         const hx=(e.clientX-rect.left)*cv.width/Math.max(1,rect.width);
         const hy=(e.clientY-rect.top)*cv.height/Math.max(1,rect.height);
-        const hit=flBrainHitTest(R.nodesProj,hx,hy);
+        const hit0=flBrainHitTest(R.nodesProj,hx,hy);
+        const hit=hit0&&flDomainVisible(domain,hit0.k)?hit0:null;
         if(hit){
           setSel(hit.k);
           setSpot({k:hit.k,
@@ -11835,7 +11891,7 @@ function FlDigBrain({students,classes,student,parentMode}){
               "Semne recente dintr-un singur eveniment (Secret Santa), cu încredere scăzută — o fotografie a unui moment, nu o judecată despre copil. Acasă: "+selSkill.home:
               selStats.n+" elevi măsurați · "+selStats.evidence+" dovezi · încredere scăzută · 1 eveniment. Formula și steagurile de eroare sunt în panoul de generozitate Secret Santa."))):null,
     h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8,marginTop:10}},
-      FL_BRAIN_SKILLS.map(s=>{const r=stats[s.k];
+      FL_BRAIN_SKILLS.filter(s=>flDomainVisible(domain,s)).map(s=>{const r=stats[s.k];
         return h("button",{key:s.k,onClick:()=>setSel(sel===s.k?null:s.k),
           style:{textAlign:"left",background:sel===s.k?"#241C44":"#0F0C1C",
             border:"1px solid "+s.color+"88",borderRadius:12,padding:"10px 12px",color:"#E8E6F5",cursor:"pointer"}},
@@ -33031,7 +33087,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.018";
+const APP_VERSION="v3.019";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

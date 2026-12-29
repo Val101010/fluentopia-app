@@ -36198,6 +36198,10 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
   const [showLabels,setShowLabels]=React.useState(()=>{try{return localStorage.getItem("fl-brain-labels")!=="0"}catch(e){return true}});
   const heatOf={};brain.rows.forEach(r=>heatOf[r.k]=r);
   const socOf={};socialAgg.rows.forEach(r=>socOf[r.k]=r);
+  // v1085: ling/socSkills la nivel de componentă — folosite și de efectul
+  // canvas și de legenda din render (crash „ling is not defined”, 29 Dec).
+  const ling=FL_BRAIN_SKILLS.filter(s=>s.family==="ling");
+  const socSkills=FL_BRAIN_SKILLS.filter(s=>FL_CLASS_SOCIAL_KEYS.includes(s.k));
   // v1045 zoom: reuse main-brain helpers flBrainZoomClamp/flBrainZoomToward.
   const applyZoom=(cx,cy,newScale)=>{
     const cv=canvasRef.current;if(!cv)return;
@@ -36231,8 +36235,6 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
     if(io)io.observe(cv);
     const pts=[];let seed=7;
     const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
-    const ling=FL_BRAIN_SKILLS.filter(s=>s.family==="ling");
-    const socSkills=FL_BRAIN_SKILLS.filter(s=>FL_CLASS_SOCIAL_KEYS.includes(s.k));
     const nodes=[];ling.forEach(s=>s.nodes.forEach(n=>nodes.push({k:s.k,c:n})));
     const surf=nodes.filter(nd=>nd.c[4]!=="D");
     const socNodes=[];socSkills.forEach(s=>s.nodes.forEach(n=>socNodes.push({k:s.k,c:n})));
@@ -38794,7 +38796,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.054";
+const APP_VERSION="v3.055";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

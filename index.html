@@ -11701,6 +11701,30 @@ function flBrainConfidence(r){
   p+=age<=14?2:age<=35?1:0;
   return p>=5?"bună":p>=3?"medie":"scăzută";
 }
+// v1073 highlights: flicker/pulse ONLY important aptitudes, declared rule.
+// red triangle=urgent (many stale open gaps), yellow diamond=watch
+// (open gaps, low score), gold star=achievement/strength (score>=80),
+// green circle=consolidated progress (learned share>=60%). Not every
+// yellow diamond flickers: max 2 per colour, highest importance first.
+// Parent: gold/green positive only. Pupil: none (no shaming). Teacher: full.
+function flBrainHighlights(stats,audience){
+  if(audience==="pupil")return[];
+  const out=[];
+  FL_BRAIN_SKILLS.forEach(sk=>{
+    const r=stats&&stats[sk.k];if(!r)return;
+    const learnedShare=r.n?r.learned/r.n:0;
+    if(r.stale>=5&&r.open>=5)out.push({k:sk.k,kind:"urgent",color:"#FF3B30",shape:"triangle",importance:r.stale+r.open,freq:2.2,amp:0.35});
+    else if(r.open>=4&&r.score!=null&&r.score<45)out.push({k:sk.k,kind:"watch",color:"#FFD60A",shape:"rhombus",importance:r.open+(45-r.score)/10,freq:1.2,amp:0.22});
+    else if(r.score!=null&&r.score>=80&&r.evidence>=3)out.push({k:sk.k,kind:"achievement",color:"#FFC93C",shape:"star",importance:r.score/10,freq:0.9,amp:0.28});
+    else if(learnedShare>=0.6&&r.learned>=3)out.push({k:sk.k,kind:"consolidated",color:"#34D399",shape:"circle",importance:r.learned,freq:0.6,amp:0.18});
+  });
+  const filtered=audience==="parent"?out.filter(h=>h.kind==="achievement"||h.kind==="consolidated"):out;
+  const byKind={};const capped=[];
+  filtered.sort((a,b)=>b.importance-a.importance).forEach(h=>{
+    byKind[h.kind]=(byKind[h.kind]||0)+1;
+    if(byKind[h.kind]<=2)capped.push(h)});
+  return capped;
+}
 function flBrainStats(students,nowMs){
   const now=typeof nowMs==="number"?nowMs:Date.now();
   const out={_meta:{pupils:(students||[]).length,total:0,unclassified:0,sources:{},support:{}}};
@@ -12702,10 +12726,10 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         if(m>bm){bm=m;best=nd.k}
       });
       const hash=((Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453)%1+1)%1;
-      pts.push({x,y,z,k:best,r:1.5+rnd()*2.1,hash});
+      pts.push({x,y,z,k:best,r:0.85+rnd()*1.25,hash});
     };
     const SKILL_BY_K={};FL_BRAIN_SKILLS.forEach(s=>SKILL_BY_K[s.k]=s);
-    for(let i=0;i<2400;i++){
+    for(let i=0;i<5200;i++){ // v1073 quality: ~6000 small points
       const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
       let lx=r*Math.cos(th)*0.52,y=u*0.62,z=r*Math.sin(th)*0.95;
       const gyrus=1+0.055*Math.sin(11*lx+8*y+3*side)*Math.sin(9*z+6*lx)+0.03*Math.sin(17*z+13*y);
@@ -12713,25 +12737,43 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       if(y<-0.42)y=-0.42+(y+0.42)*0.35;
       addPt(side*(0.14+Math.abs(lx)),y+0.12,z);
     }
-    for(let i=0;i<350;i++){
+    for(let i=0;i<650;i++){
       const side=i%2?1:-1;const u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
       addPt(side*(0.1+Math.abs(r*Math.cos(th)*0.34)),-0.62+u*0.2+0.015*Math.sin(40*u),-0.62+r*Math.sin(th)*0.3);
     }
-    for(let i=0;i<80;i++){
+    for(let i=0;i<150;i++){
       const a=rnd()*Math.PI*2,rr=rnd()*0.09;
       addPt(Math.cos(a)*rr,-0.62-rnd()*0.42,-0.28+Math.sin(a)*rr);
     }
-    let lastFrame=0,frameEma=16,quality=1;const projBuf=pts.map(()=>({}));
+    let lastFrame=0,drawEma=8,quality=1,slowFrames=0;const projBuf=pts.map(()=>({}));
+    // v1073 quality: pre-rendered anti-aliased point sprites (offscreen),
+    // cached per colour+shape+mode; drawImage replaces per-point arc/path.
+    const spriteCache=new Map();
+    const spriteFor=(color,shape,mode)=>{
+      const key=color+"|"+(shape||"dot")+"|"+mode;
+      let sp=spriteCache.get(key);if(sp)return sp;
+      sp=document.createElement("canvas");sp.width=sp.height=36;
+      const g=sp.getContext("2d");g.translate(18,18);
+      if(shape&&typeof flCogShapePath==="function")flCogShapePath(g,shape,0,0,13);
+      else{g.beginPath();g.arc(0,0,13,0,7)}
+      if(mode==="stroke"){g.strokeStyle=color;g.lineWidth=2.4;g.stroke()}
+      else{const gr=g.createRadialGradient(-4,-5,2,0,0,14);
+        gr.addColorStop(0,"#ffffff");gr.addColorStop(0.25,color);
+        gr.addColorStop(1,color);g.fillStyle=gr;g.fill()}
+      if(spriteCache.size>400)spriteCache.clear();
+      spriteCache.set(key,sp);return sp};
+    const orderBuf=new Int32Array(pts.length);
+    const bucketCount=new Int32Array(40);
     const compCache=new Map();let compStats=null;
     const draw=(ts)=>{
       if(!alive)return;
       const R=rotRef.current;
       if(R.offscreen){raf=setTimeout(()=>requestAnimationFrame(draw),250);return}
-      if(ts&&ts-lastFrame<33){raf=requestAnimationFrame(draw);return} // 30fps cap
-      const frameDt=lastFrame?ts-lastFrame:16;lastFrame=ts||0;
-      frameEma=frameEma*0.9+Math.min(100,frameDt)*0.1;
-      if(frameEma>55&&quality>0.45)quality=Math.max(0.45,quality-0.15); // watchdog degrade
-      else if(frameEma<28&&quality<1)quality=Math.min(1,quality+0.02);
+      if(ts&&ts-lastFrame<15){raf=requestAnimationFrame(draw);return} // 60fps when capable
+      lastFrame=ts||0;const drawT0=performance.now();
+      // adaptive degrade only on sustained slow DRAW time, not frame interval
+      if(drawEma>24){if(++slowFrames>20&&quality>0.45){quality=Math.max(0.45,quality-0.15);slowFrames=0}}
+      else{slowFrames=0;if(drawEma<14&&quality<1)quality=Math.min(1,quality+0.02)}
       const stats=statsRef.current,pool=poolRef.current;
       if(!R.drag&&!R.paused)R.y+=0.004;
       R.scale+=(R.tScale-R.scale)*0.22;
@@ -12752,34 +12794,31 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       });
       const stride=quality<0.6?3:quality<0.85?2:1;let pn=0;
       for(let i=0;i<pts.length;i+=stride){const p=pts[i],q=project(p.x,p.y,p.z),o=projBuf[pn++];
-        o.x=q.x;o.y=q.y;o.z=q.z;o.r=p.r*S/215*q.persp*Math.sqrt(R.scale)*1.35;o.k=p.k;o.hash=p.hash}
-      const proj=projBuf.slice(0,pn).sort((a,b)=>a.z-b.z);
-      proj.forEach(p=>{
+        o.x=q.x;o.y=q.y;o.z=q.z;o.r=p.r*S/215*q.persp*Math.sqrt(R.scale)*0.95;o.k=p.k;o.hash=p.hash}
+      // v1073: bucket sort by depth (40 buckets, reused buffers, no alloc)
+      bucketCount.fill(0);
+      for(let i=0;i<pn;i++){const b=Math.max(0,Math.min(39,Math.floor((projBuf[i].z+1.4)/2.8*40)));projBuf[i].b=b;bucketCount[b]++}
+      let acc=0;for(let b=0;b<40;b++){const c=bucketCount[b];bucketCount[b]=acc;acc+=c}
+      for(let i=0;i<pn;i++)orderBuf[bucketCount[projBuf[i].b]++]=i;
+      for(let oi=0;oi<pn;oi++){const p=projBuf[orderBuf[oi]];
         let alpha=0.35+0.65*((p.z+1.2)/2.4);
         if(p.k&&!flDomainVisible(domain,p.k))alpha*=0.07;
         if(sel&&sel!==p.k)alpha*=0.22;
         ctx.globalAlpha=alpha;
-        const rr=Math.max(0.7,p.r);
+        const rr=Math.max(0.55,p.r);
         const sk=p.k?SKILL_BY_K[p.k]:null;
-        // v1068: cognition points are drawn as their palette shape
-        // (colour+shape); other families stay round points and deep
-        // structures stay diamonds (drawn separately below).
         const cogShape=sk&&sk.family==="cog"&&sk.shape?sk.shape:null;
-        const path=()=>{if(cogShape)flCogShapePath(ctx,cogShape,p.x,p.y,rr*1.3);
-          else{ctx.beginPath();ctx.arc(p.x,p.y,rr,0,7)}};
-        if(!p.k){ctx.fillStyle=FL_BRAIN_GREYS.base}
+        let color,mode="fill";
+        if(!p.k)color=FL_BRAIN_GREYS.base;
         else{
           const r=stats[p.k];
-          if(!sk.mapped&&r.score==null){
-            // outline/pattern only: gathering signs, no black deficit fill
-            ctx.strokeStyle=zoneCol(sk,p.hash,R.scale);ctx.lineWidth=1.1;
-            path();ctx.stroke();
-            return;
-          }
-          ctx.fillStyle=r.score==null?FL_BRAIN_GREYS.ash:(p.hash<r.score/100?zoneCol(sk,p.hash,R.scale):FL_BRAIN_GREYS.lacuna);
+          if(!sk.mapped&&r.score==null){color=zoneCol(sk,p.hash,R.scale);mode="stroke"}
+          else color=r.score==null?FL_BRAIN_GREYS.ash:(p.hash<r.score/100?zoneCol(sk,p.hash,R.scale):FL_BRAIN_GREYS.lacuna);
         }
-        path();ctx.fill();
-      });
+        const sp=spriteFor(color,cogShape,mode);
+        const d2=rr*2.6; // sprite has soft anti-aliased edge padding
+        ctx.drawImage(sp,p.x-d2/2,p.y-d2/2,d2,d2);
+      }
       // deep structures: schematic diamonds, never cortical surface fill
       nodes.filter(nd=>nd.c[4]==="D").forEach(nd=>{
         const q=project(nd.c[0],nd.c[1],nd.c[2]);
@@ -12809,6 +12848,30 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         ctx.globalAlpha=1;
       }
       ctx.globalAlpha=1;
+      // v1073 flicker highlights (important only, declared priority)
+      {const reduced=typeof window!=="undefined"&&window.matchMedia&&
+         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+       const hls=flBrainHighlights(stats,parentMode?"parent":"teacher");
+       hls.forEach(h=>{
+         if(!flDomainVisible(domain,h.k))return;
+         const sk=SKILL_BY_K[h.k];if(!sk)return;
+         const n=sk.nodes.find(nn=>nn[4]!=="D")||sk.nodes[0];
+         const q=project(n[0]*1.12,n[1]+0.06,n[2]*1.12);
+         if(q.z<-0.55)return;
+         const pulse=reduced?1:1+h.amp*Math.sin((ts||0)/1000*Math.PI*2*h.freq);
+         const rr2=26*Math.sqrt(R.scale)*q.persp*pulse;
+         ctx.globalAlpha=reduced?0.9:0.55+0.45*Math.abs(Math.sin((ts||0)/1000*Math.PI*h.freq));
+         ctx.strokeStyle=h.color;ctx.lineWidth=3.2;
+         ctx.beginPath();
+         if(h.shape==="triangle"){ctx.moveTo(q.x,q.y-rr2);ctx.lineTo(q.x+rr2,q.y+rr2*0.8);ctx.lineTo(q.x-rr2,q.y+rr2*0.8);ctx.closePath()}
+         else if(h.shape==="rhombus"){ctx.moveTo(q.x,q.y-rr2);ctx.lineTo(q.x+rr2*0.7,q.y);ctx.lineTo(q.x,q.y+rr2);ctx.lineTo(q.x-rr2*0.7,q.y);ctx.closePath()}
+         else if(h.shape==="star"){for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rad=i%2?rr2*0.45:rr2;
+           const px=q.x+Math.cos(a)*rad,py=q.y+Math.sin(a)*rad;i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath()}
+         else ctx.arc(q.x,q.y,rr2,0,7);
+         ctx.stroke();
+         if(reduced){ctx.globalAlpha=0.25;ctx.beginPath();ctx.arc(q.x,q.y,rr2*1.25,0,7);ctx.stroke()}
+         ctx.globalAlpha=1;
+       });}
       if(showLabels){
         // v1069 semantic zoom labels: families (L0) fade into aptitudes
         // (L1), components (L2) and evidence words (L3); font and alpha
@@ -12846,6 +12909,8 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
               x:q.x,y:q.y,z:q.z,persp:q.persp};
           });
           flabs=flBrainDeoverlap(flabs,phoneBrain?52:44,phoneBrain?260:300);
+          flabs.forEach(L=>{L.x=Math.max(150,Math.min(W-150,L.x));
+            L.y=Math.max(84,Math.min(H-70,L.y))}); // v1073 keep clear of corner markers
           flabs.sort((a,b)=>a.z-b.z).forEach(L=>{
             const alpha=zw.family*(0.35+0.65*Math.max(0,
               Math.min(1,(L.z+1.1)/2.2)));
@@ -12934,11 +12999,19 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         }
         ctx.textBaseline="alphabetic";
       }
-      ctx.globalAlpha=0.95;ctx.fillStyle="#C7C8E0";
-      ctx.font="700 "+(parentMode&&cv.clientWidth&&cv.clientWidth<=640?22:26)+"px system-ui,sans-serif";ctx.textAlign="center";
-      [["stânga",-1.05,0.95,0],["dreapta",1.05,0.95,0],["față",0,0.95,1.15],["spate",0,0.95,-1.15]]
-        .forEach(([t,x,y,z])=>{const q=project(x,y,z);if(q.z>-0.4)ctx.fillText(t,q.x,q.y)});
-      ctx.globalAlpha=1;raf=requestAnimationFrame(draw);
+      // v1073: orientation markers fixed in corners, never over labels;
+      // brightness shows which side faces the viewer.
+      ctx.font="700 "+(parentMode&&cv.clientWidth&&cv.clientWidth<=640?20:23)+"px system-ui,sans-serif";
+      [["stânga",-1,0,64,34,"left"],["spate",0,0,64,H-26,"left"],
+       ["dreapta",1,0,W-64,34,"right"],["față",0,1,W-64,H-26,"right"]]
+        .forEach(([t,ax,az,mx,my,align])=>{
+          const q=project(ax,0.95,az);
+          ctx.globalAlpha=q.z>-0.4?0.95:0.38;
+          ctx.fillStyle="#C7C8E0";ctx.textAlign=align;
+          ctx.fillText(t,mx,my)});
+      ctx.globalAlpha=1;
+      drawEma=drawEma*0.9+Math.min(100,performance.now()-drawT0)*0.1;
+      raf=requestAnimationFrame(draw);
     };
     draw();return()=>{alive=false;cancelAnimationFrame(raf)};
   },[clsId,pupilId,sel,parentMode,showLabels,domain,student&&student.id,isCompact,showBridges]);
@@ -13174,7 +13247,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
     h("div",{className:"fl-brain-layout"},
     h("div",{className:"fl-brain-main"},
     h("div",{style:{position:"relative"}},
-    h("canvas",{ref:canvasRef,width:1240,height:760,"data-fl":"brain-canvas",
+    h("canvas",{ref:canvasRef,width:1600,height:980,"data-fl":"brain-canvas",
       style:{width:"100%",maxWidth:"100%",height:"auto",display:"block",margin:"0 auto",cursor:"grab",
         touchAction:"none",background:"radial-gradient(ellipse at center,#1B1533 0%,#141026 72%)",borderRadius:14},
       onContextMenu:e=>e.preventDefault(),
@@ -37084,7 +37157,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.043";
+const APP_VERSION="v3.044";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

@@ -10411,18 +10411,75 @@ function flConfSurveyDue(st,nowMs){
   if(isFinite(snz)&&now-snz<3*864e5)return false;
   return true;
 }
+/*FL_A8B:START*/
+// v1064 A8b differentiation (Mr Vale approved 29 Dec): parent hears warm
+// "momente" language by evidence state; teacher sees precise measurement
+// language (n, evidence, stale, no opportunity != zero); pupil sees no
+// label at all (no pupil surface renders these states). "Încă adunăm
+// semne" is kept ONLY for the truly-collecting state: some recent
+// evidence exists but is below the measurement gate.
+function flEvidenceState(r,opts){
+  opts=opts||{};
+  if(!r)return "no-opportunity";
+  const now=typeof opts.nowMs==="number"?opts.nowMs:Date.now();
+  const ev=Number(r.evidence)||0;
+  const last=Number(r.lastSeen)||0;
+  const ageDays=last>0?(now-last)/864e5:null;
+  if(r.score!=null){
+    if(opts.singleEvent||r.singleEvent||r.events===1)return "one-event";
+    if(ageDays!=null&&ageDays>60)return "stale";
+    if(r.confidence==="scăzută"||(ev>0&&ev<=6))return "few";
+    return "sufficient";
+  }
+  if(ageDays!=null&&ageDays>60&&ev>0)return "stale";
+  if(ev>0)return "collecting";
+  return "no-opportunity";
+}
+function flParentEvidencePhrase(r,opts){
+  switch(flEvidenceState(r,opts)){
+    case "one-event":return "dintr-un singur moment frumos";
+    case "few":return "din câteva momente";
+    case "no-opportunity":return "încă nu a avut ocazia aici";
+    case "stale":return "ultimele semne sunt mai vechi";
+    case "collecting":return "încă adunăm semne";
+    default:return "";
+  }
+}
+function flCapFirst(t){t=String(t||"");return t?t.charAt(0).toUpperCase()+t.slice(1):t}
+function flTeacherEvidenceLine(r,opts){
+  opts=opts||{};r=r||{};
+  const now=typeof opts.nowMs==="number"?opts.nowMs:Date.now();
+  const ev=Number(r.evidence)||0;
+  const last=Number(r.lastSeen)||0;
+  const ageDays=last>0?Math.floor((now-last)/864e5):null;
+  const parts=[];
+  if(typeof r.n==="number")parts.push("n="+r.n+" elevi măsurați");
+  parts.push("dovezi="+ev);
+  if(opts.singleEvent||r.singleEvent)parts.push("1 eveniment");
+  parts.push(last>0?("ultima măsurătoare "+
+    (typeof flBrainDate==="function"?flBrainDate(last):"—")+
+    (ageDays!=null?" ("+ageDays+"z)":"")):"fără măsurătoare datată");
+  if(ageDays!=null&&ageDays>60)parts.push("stale >60z");
+  if(r.confidence)parts.push("încredere "+r.confidence);
+  if(r.score==null)parts.push(ev>0?"sub prag, nemăsurat":"fără ocazie ≠ zero, nemăsurat");
+  return parts.join(" · ");
+}
+/*FL_A8B:END*/
 function flConfParentWording(k,r){
   if(!r||r.score==null)
-    return "Încă adunăm semne — fără grabă, fiecare încercare contează.";
+    return flCapFirst(flParentEvidencePhrase(r))+
+      " — fără grabă, fiecare încercare contează.";
   const arrow=r.trend&&r.trend.arrow;
+  const ph=flParentEvidencePhrase(r);
+  const suf=ph?" ("+ph+")":"";
   if(k==="INCREDERE"){
-    if(arrow==="↑")return "Semne de încredere și perseverență, în creștere.";
-    if(r.score>=60)return "Semne bune de încredere și perseverență.";
-    return "Are nevoie de încurajare — fiecare încercare contează.";
+    if(arrow==="↑")return "Semne de încredere și perseverență, în creștere"+suf+".";
+    if(r.score>=60)return "Semne bune de încredere și perseverență"+suf+".";
+    return "Are nevoie de încurajare — fiecare încercare contează"+suf+".";
   }
-  if(arrow==="↑")return "Curaj în creștere la vorbit engleză.";
-  if(r.score>=60)return "Vorbește engleză cu tot mai multă ușurință.";
-  return "Are nevoie de încurajare blândă la vorbit.";
+  if(arrow==="↑")return "Curaj în creștere la vorbit engleză"+suf+".";
+  if(r.score>=60)return "Vorbește engleză cu tot mai multă ușurință"+suf+".";
+  return "Are nevoie de încurajare blândă la vorbit"+suf+".";
 }
 function flConfidenceScores(st,nowMs){
   const now=typeof nowMs==="number"?nowMs:Date.now();
@@ -10598,11 +10655,14 @@ function flCreatPixelStats(px){
 }
 function flCreatParentWording(r){
   if(!r||r.score==null)
-    return "Încă adunăm semne — fiecare creație contează, fără grabă.";
+    return flCapFirst(flParentEvidencePhrase(r))+
+      " — fiecare creație contează, fără grabă.";
   const arrow=r.trend&&r.trend.arrow;
-  if(arrow==="↑")return "Creează, explorează și combină tot mai mult.";
-  if(r.score>=60)return "Creează și explorează cu plăcere, în mai multe feluri.";
-  return "Explorează și încearcă idei noi — încurajarea ajută.";
+  const ph=flParentEvidencePhrase(r);
+  const suf=ph?" ("+ph+")":"";
+  if(arrow==="↑")return "Creează, explorează și combină tot mai mult"+suf+".";
+  if(r.score>=60)return "Creează și explorează cu plăcere, în mai multe feluri"+suf+".";
+  return "Explorează și încearcă idei noi — încurajarea ajută"+suf+".";
 }
 // Unified creation list from existing fields only. Undated surfaces
 // (postcard pixels, room arrangement, avatar config) carry at=0: they
@@ -10998,6 +11058,7 @@ function flBrainStats(students,nowMs){
       r.evidence=a?a.evidence:0;r.n=a?a.n:0;
       r.stage=r.score==null?"încă adunăm semne":"semne recente · 1 eveniment · încredere scăzută";
       r.confidence=r.score==null?"adunăm semne":"scăzută";
+      r.singleEvent=r.score!=null;
       out._meta.social[s.k]={measured:a?a.n:0,evidence:r.evidence};
     }else{
       r.score=r.masteryN===0?null:Math.round(r.masterySum/r.masteryN);
@@ -11332,11 +11393,15 @@ function FlBrainDocs({parentMode}){
         background:s.family==="creative"?"linear-gradient(90deg,#F87171,#FACC15,#4ADE80,#38BDF8,#E879F9)":s.family==="ling"?s.color:"repeating-linear-gradient(45deg,"+s.color+"55 0 3px,transparent 3px 6px)",border:"2px solid "+s.color}}),
       h("b",{style:{fontSize:13.5,color:"#fff"}},s.label+" — "+(FL_BRAIN_SUBTITLES[s.k]||"")),
       h("span",{style:{fontSize:11,fontWeight:800,color:s.family==="ling"?"#7DD3FC":"#FDBA74"}},
-        s.family==="ling"?"lingvistic · măsurat":s.family==="creative"?
-          "producție creativă observabilă · încă adunăm semne sub prag":
+        s.family==="ling"?"lingvistic · măsurat":parentMode?
+          (s.family==="creative"?"creații observabile, din momente reale":
+           s.family==="affect"?"semne recente, din momente reale":
+           "momente reale cu ceilalți"):
+          (s.family==="creative"?
+          "producție creativă observabilă · sub prag = nemăsurat (fără ocazie ≠ zero)":
           s.family==="affect"?
-          "semne recente observabile · încă adunăm semne sub prag":
-          "semne recente din evenimente reale, încredere scăzută")),
+          "semne recente observabile · sub prag = nemăsurat (fără ocazie ≠ zero)":
+          "semne recente din evenimente reale · 1 eveniment · încredere scăzută"))),
     h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.55,marginTop:4}},s.fn),
     parentMode?null:h("div",{style:{fontSize:12,color:"#8A86A8",fontStyle:"italic",lineHeight:1.5}},"Zone cerebrale: "+s.region+"."),
     parentMode?h("div",{style:{fontSize:12.5,color:"#A5F3C5",lineHeight:1.55,marginTop:3}},"Acasă: "+s.home):null);
@@ -11347,7 +11412,8 @@ function FlBrainDocs({parentMode}){
       "Culorile calde și fuchsia arată semne recente: cum se simte, cum lucrează cu ceilalți și ce creează. ",
       "Apăsați o aptitudine ca să vedeți ce poate, ce urmează și cum puteți ajuta acasă. ",
       "Comutatorul Limbaj / Creștere și creativitate arată pe rând engleza și creșterea copilului. ",
-      "Detaliile de măsurătoare rămân la profesor; aici vedeți povestea simplă a copilului dumneavoastră."),
+      "Detaliile de măsurătoare rămân la profesor; aici vedeți povestea simplă a copilului dumneavoastră. ",
+      "Când citiți «dintr-un singur moment frumos» sau «din câteva momente», înseamnă că semnele vin din puține ocazii; «încă nu a avut ocazia aici» nu e un minus, iar «ultimele semne sunt mai vechi» arată că așteptăm momente noi."),
     FL_BRAIN_SKILLS.map(row));
   return h("div",{style:{fontSize:13,color:"#C7C8E0",lineHeight:1.65}},
     h("p",{style:{margin:"0 0 8px"}},
@@ -11359,7 +11425,7 @@ function FlBrainDocs({parentMode}){
     h("p",{style:{margin:"0 0 8px"}},
       "Culoarea separă domeniul: rece = lingvistic, cald = social/emoțional — o legendă aleasă de noi, nu o afirmație despre emisfere. ",
       "Empatia se sprijină pe insula anterioară bilaterală și cingulat, cooperarea pe TPJ bilateral ponderat dreapta și prefrontal medial, calmarea pe prefrontal lateral bilateral, ajutorul pe vmPFC/dlPFC/cingulat mijlociu. ",
-      "Semnele sociale și emoționale descriu comportament recent în context („semne recente de…”), niciodată o trăsătură a copilului; fără date suficiente arătăm contur fără umplere: „încă adunăm semne”. ",
+      "Semnele sociale și emoționale descriu comportament recent în context („semne recente de…”), niciodată o trăsătură a copilului; fără date suficiente arătăm contur fără umplere = nemăsurat (n, dovezi, stale și fără ocazie ≠ zero sunt în panouri; la părinte aceeași stare se spune cald, pe momente). ",
       "Creativitatea (fuchsia, gradient în legendă) e producție creativă observabilă — fluență, flexibilitate între medii, originalitate față de istoricul propriu, elaborare, explorare, revizuire și cuvinte unice în texte proprii — din Salon, Squishy, Studioul Aura, vederi pictate, cameră, avatar și texte. Rețeaua DMN/ECN/saliență e schematică; nu există o rețea validată a „talentului”, iar lipsa de timp/puncte/oportunitate nu se penalizează."),
     h("p",{style:{margin:"0 0 4px"}},
       "Atenție la inferența inversă: o zonă (vmPFC, insulă, TPJ, cingulat) servește multe funcții, deci din comportament nu deducem o stare cerebrală sau o trăsătură. Estimările sociale/emoționale sunt din comportament, cu interval de incertitudine în 🎯 Acuratețe DIG. ",
@@ -11387,18 +11453,20 @@ function flBrainHitTest(nodes,x,y){
 // (bands/words/examples), teacher = full measurement (scores, intervals,
 // sub-signals, weights, n/n_eff, gates, zone/hemisphere roll-ups).
 function flBrainParentBand(sk,r){
-  if(!sk||!r||r.score==null)return "încă adunăm semne";
+  if(!sk||!r||r.score==null)
+    return flParentEvidencePhrase(r,{singleEvent:!!(sk&&sk.family==="social")});
   if(sk.family==="ling")
     return r.score>=75?"se descurcă bine":r.score>=45?"în creștere":"exersăm împreună";
   const arrow=r.trend&&r.trend.arrow;
-  return "semne recente"+(arrow==="↑"?" · în creștere":
+  const ph=flParentEvidencePhrase(r,{singleEvent:sk.family==="social"});
+  return "semne recente"+(ph?" · "+ph:"")+(arrow==="↑"?" · în creștere":
     arrow==="↓"?" · are nevoie de încurajare":"");
 }
 function flBrainDetailLine(sk,r,parentMode){
   if(!sk||!r)return "";
-  if(r.score==null)return sk.family==="ling"?"fără date":"încă adunăm semne";
   if(parentMode)return flBrainParentBand(sk,r);
-  return r.score+"% · "+(sk.family==="social"?"semne recente · 1 eveniment":
+  if(r.score==null)return "nemăsurat · "+flTeacherEvidenceLine(r,{singleEvent:sk.family==="social"});
+  return r.score+"% · "+(sk.family==="social"?"semne recente · "+flTeacherEvidenceLine(r,{singleEvent:true}):
     (sk.family==="affect"||sk.family==="creative")?((r.trend&&r.trend.arrow)||"→")+" încredere "+r.confidence:
     r.stage+((r.n||0)<6?" · din partea exersată":""));
 }
@@ -11407,13 +11475,17 @@ function flBrainSpotInfo(sk,r,parentMode){
   const social=sk.family==="social";
   const affect=sk.family==="affect"||sk.family==="creative";
   const headline=parentMode?flBrainParentBand(sk,r)
-    :r.score==null?((social||affect)?"încă adunăm semne":"fără date")
+    :r.score==null?("nemăsurat · "+flTeacherEvidenceLine(r,{singleEvent:social}))
     :(social||affect)
       ?r.score+"% ± interval în 🎯 Acuratețe DIG · estimare din comportament, nu măsurătoare cerebrală"
       :r.score+"% · "+r.stage+((r.n||0)<6?" · din partea exersată":"");
   const greyNote=r.score==null
-    ?((social||affect)?"Contur colorat fără umplere = încă adunăm semne: fără date reale, nu inventăm scor și nu e un deficit."
-      :"Gri-cenușiul = mapat, dar încă fără date pentru această aptitudine.")
+    ?parentMode?("Contur colorat fără umplere = "+
+        flParentEvidencePhrase(r,{singleEvent:social})+
+        ": nu inventăm scor și nu e un deficit.")
+      :("Contur colorat fără umplere = nemăsurat ("+
+        flTeacherEvidenceLine(r,{singleEvent:social})+
+        "); nu inventăm scor și nu e un deficit.")
     :(social||affect)?"Umplerea arată semne recente observate, nu o trăsătură și nu activitatea creierului."
     :parentMode?"Colorat = ce poate deja; griul din zonă = spațiul de creștere, exersăm împreună."
     :"Colorat = consolidat din partea exersată ("+r.score+"%); griul din zonă = spațiul de creștere.";
@@ -11429,8 +11501,9 @@ function flBrainSpotInfo(sk,r,parentMode){
       lines.push("Citit din semne observabile în aplicație, nu o judecată despre copil.");
     }else if(social){
       lines.push(r.score==null
-        ?"Încă nu avem o măsurătoare pentru această competență socială."
-        :"Măsurat dintr-un singur eveniment (Secret Santa), cu încredere scăzută — o fotografie a unui moment, nu o judecată despre copil.");
+        ?flCapFirst(flParentEvidencePhrase(r,{singleEvent:true}))+
+          " — o vom vedea când apare ocazia potrivită."
+        :"Citit dintr-un singur moment frumos (Secret Santa) — o fotografie a unui moment, nu o judecată despre copil.");
     }else{
       lines.push("Ce poate deja: "+r.learned+" lucruri învățate.");
       lines.push("Ce urmează: "+(r.open+r.review)+" de exersat.");
@@ -11438,7 +11511,7 @@ function flBrainSpotInfo(sk,r,parentMode){
     lines.push("Acasă: "+sk.home);
   }else{
     if(affect){
-      if(r.score==null)lines.push("Semne insuficiente: încă adunăm semne, nu zero și nu deficit.");
+      if(r.score==null)lines.push("Nemăsurat: "+flTeacherEvidenceLine(r)+", nu zero și nu deficit.");
       else{
         lines.push(r.n+" elevi măsurați · "+r.evidence+" dovezi · încredere "+r.confidence+
           " · tendință "+r.trend.arrow+" ("+r.trend.recent+" semne/30z vs "+r.trend.prev+" înainte)");
@@ -11452,9 +11525,7 @@ function flBrainSpotInfo(sk,r,parentMode){
           "Semne observate în aplicație, nu verdict de caracter.");
       }
     }else if(social){
-      lines.push(r.score==null
-        ?"Fără date reale: încă adunăm semne."
-        :r.n+" elevi măsurați · "+r.evidence+" dovezi · încredere scăzută · 1 eveniment");
+      lines.push(flTeacherEvidenceLine(r,{singleEvent:true}));
     }else{
       lines.push(r.open+" deschise · "+r.review+" în revizie · "+r.learned+" învățate");
       lines.push(r.evidence+" dovezi · ultima măsurătoare "+
@@ -11756,7 +11827,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
   const title=parentMode&&typeof flT==="function"?flT("brain.title"):"🧠 Harta DIG 3D — stadiul pe aptitudini";
   const subtitle=isCompact&&typeof flT==="function"?flT("brain.cardText"):
     parentMode&&typeof flT==="function"?flT("brain.subtitle"):
-    "Creier 3D schematic. "+FL_BRAIN_LEGEND+" "+FL_BRAIN_OVERLAP+" Rece = lingvistic, cald = social/emoțional (legendă de domeniu). Contur fără umplere = încă adunăm semne. Romb = structură profundă, schematic, nu suprafață. Trage ca să rotești; apasă un spot pentru explicație.";
+    "Creier 3D schematic. "+FL_BRAIN_LEGEND+" "+FL_BRAIN_OVERLAP+" Rece = lingvistic, cald = social/emoțional (legendă de domeniu). Contur fără umplere = nemăsurat (sub prag / fără ocazie ≠ zero). Romb = structură profundă, schematic, nu suprafață. Trage ca să rotești; apasă un spot pentru explicație.";
   const accuracyPanel=h("div",{style:{marginTop:12,overflowX:"auto"}},
     h("div",{style:{fontSize:12.5,color:"#A5A2C0",lineHeight:1.6,marginBottom:8}},
       "Acuratețe = cât de bine sprijină datele scorul afișat. Regula încrederii: puncte pentru numărul de lacune (≥3, ≥6), dovezi (≥5, ≥12) și prospețime (≤35 zile, ≤14 zile); ≥5 bună, ≥3 medie, altfel scăzută. „Învechite” = lacune deschise nemăsurate de peste 21 de zile."),
@@ -11765,7 +11836,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
         ["Aptitudine","Scor","Deschise","În revizie","Învățate","Dovezi","Ultima măsurătoare","Învechite >21z","Fără mastery","Încredere"]
           .map(t=>h("th",{key:t,style:{textAlign:"left",padding:"6px 8px",borderBottom:"1px solid #3B3757",color:"#A5A2C0"}},t)))),
       h("tbody",null,FL_BRAIN_SKILLS.filter(s=>flDomainVisible(domain,s)).map(s=>{const r=stats[s.k];
-        return h("tr",{key:s.k},[s.label,r.score==null?(s.family==="ling"?"fără date":"adunăm semne"):r.score+"%",
+        return h("tr",{key:s.k},[s.label,r.score==null?"nemăsurat":r.score+"%",
           s.family==="ling"?r.open:"—",s.family==="ling"?r.review:"—",
           s.family==="ling"?r.learned:"—",
           r.evidence,flBrainDate(r.lastSeen),
@@ -11789,7 +11860,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       "🎯 Acuratețe DIG — cât de bine sprijină datele fiecare estimare, diferențiat pe aptitudine × zonă × emisferă. ",
       "n = dovezi brute; n_ef = dovezi efective ponderate cu prospețimea (înjumătățire: fonologie/vocabular 45z, gramatică/citire/ortografie/scriere 60z, vorbire 45z, social/siguranță 21z, încredere/creativitate 30z). ",
       "Diversitate = Shannon H/lnK peste tipurile de sursă. Interval = credibil 80% Beta(prior a=b=2); interval tras spre 50 de prior; scorul brut poate fi în afara lui (media intervalului e arătată lângă). ",
-      "Poarta: numeric / doar bandă / încă adunăm semne (lingvistic n_ef≥8 și Σw≥4; social/emoțional n_ef≥12, ≥3 sesiuni și Σw≥6 — Σw = suma ponderilor de prospețime, ca dovezile foarte vechi să nu treacă numeric doar prin număr). ",
+      "Poarta: numeric / doar bandă / sub prag (nemăsurat; fără ocazie ≠ zero) (lingvistic n_ef≥8 și Σw≥4; social/emoțional n_ef≥12, ≥3 sesiuni și Σw≥6 — Σw = suma ponderilor de prospețime, ca dovezile foarte vechi să nu treacă numeric doar prin număr). ",
       "Pragurile sunt propuneri care cer validare locală, nu constante din literatură. ",
       "Clasificate din total lacune: "+(acc.classifiedPct==null?"—":acc.classifiedPct+"%")+
       " (restul neclasificat nu se pictează)."+(typeof flSysDigNote==="function"?flSysDigNote():"")),
@@ -11799,11 +11870,11 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
           .map(t=>h("th",{key:t,style:{textAlign:"left",padding:"6px 8px",borderBottom:"1px solid #3B3757",color:"#A5A2C0"}},t)))),
       h("tbody",null,FL_BRAIN_SKILLS.filter(sk=>flDomainVisible(domain,sk)).map(sk=>{const a=acc.per[sk.k];
         return h("tr",{key:sk.k},[sk.label,
-          a.score==null?"încă adunăm semne":a.score+"%",
+          a.score==null?"nemăsurat":a.score+"%",
           a.interval?a.interval.lo+"–"+a.interval.hi+"% (medie interval "+a.interval.mean+"%, lățime "+a.interval.width+")":"—",
           a.n,a.nEff,a.sumW,
           a.medianAge==null?"—":a.medianAge+"z"+(a.stale?" ⚠️ învechit":""),
-          a.diversity+" ("+a.sourceTypes+" surse)",a.sessions,a.gate]
+          a.diversity+" ("+a.sourceTypes+" surse)",a.sessions,a.gate==="adunăm semne"?"sub prag":a.gate]
           .map((v,i)=>h("td",{key:i,style:{padding:"6px 8px",borderBottom:"1px solid #221D3A",
             color:i===1?sk.color:"#E8E6F5",fontWeight:i===1?900:600}},String(v))))}))),
     h("div",{style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.7,marginTop:10}},
@@ -11826,7 +11897,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       (()=>{const r=stats.CREATIVITATE;
         const subs=Object.values(r.sub||{}).map(sv=>
           sv.label+" "+Math.round(sv.sum/Math.max(1,sv.n))+"% ("+sv.n+" elevi)").join(", ");
-        return (r.score==null?"încă adunăm semne":r.score+"%, tendință "+r.trend.arrow+
+        return (r.score==null?"nemăsurat (dovezi="+r.evidence+")":r.score+"%, tendință "+r.trend.arrow+
           " "+r.trend.recent+" creații/30z vs "+r.trend.prev)+
           (subs?"; "+subs:"")+
           ". Distribuție clasă (doar agregat): mediană "+
@@ -11881,12 +11952,12 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
       FL_BRAIN_SKILLS.filter(s=>s.family==="social").map(s=>{
         const m=(stats._meta.social||{})[s.k]||{measured:0,evidence:0};
         return s.label+" "+m.measured+"/"+stats._meta.pupils+" elevi, "+m.evidence+" dovezi"}).join(" · "),
-      ". Restul rămâne contur fără umplere, încă adunăm semne (nemapat); scorul social e dintr-un singur eveniment, încredere scăzută, nu o trăsătură a copilului."),
+      ". Restul rămâne contur fără umplere = nemăsurat (fără ocazie ≠ zero); scorul social e dintr-un singur eveniment, încredere scăzută, nu o trăsătură a copilului."),
     h("div",null,"Încredere/siguranță măsurate (elevi cu cel puțin 3 tipuri de semnal recent): ",
       FL_BRAIN_SKILLS.filter(s=>s.family==="affect").map(s=>{
         const m=(stats._meta.affect||{})[s.k]||{measured:0,evidence:0};
         return s.label+" "+m.measured+"/"+stats._meta.pupils+" elevi, "+m.evidence+" dovezi"}).join(" · "),
-      ". Sub prag: contur fără umplere, încă adunăm semne, nu zero."),
+      ". Sub prag: contur fără umplere = nemăsurat (n/dovezi/stale mai sus), nu zero."),
     h("div",null,"Creativitate măsurată (elevi cu cel puțin 3 tipuri de semnal și creație datată în 60 de zile): ",
       (()=>{const m=stats._meta.creative||{measured:0,evidence:0};
         return m.measured+"/"+stats._meta.pupils+" elevi, "+m.evidence+
@@ -11897,13 +11968,13 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
   const palettePanel=h("div",{style:{marginTop:12,fontSize:13,color:"#C7C8E0",lineHeight:1.7}},
     h("div",null,h("b",{style:{color:"#7DD3FC"}},"Rece = domeniu lingvistic (nu emisferă): "),
       FL_BRAIN_SKILLS.filter(s=>s.family==="ling").map(s=>s.label).join(" · ")),
-    h("div",null,h("b",{style:{color:"#FDBA74"}},"Cald = domeniu social (semne recente; contur fără umplere = încă adunăm semne): "),
+    h("div",null,h("b",{style:{color:"#FDBA74"}},"Cald = domeniu social (semne recente; contur fără umplere = nemăsurat): "),
       FL_BRAIN_SKILLS.filter(s=>s.family==="social").map(s=>s.label).join(" · ")),
     h("div",null,h("b",{style:{color:"#FDE68A"}},"Cald = încredere/siguranță (semne recente observabile): "),
       FL_BRAIN_SKILLS.filter(s=>s.family==="affect").map(s=>s.label).join(" · ")),
     h("div",null,h("b",{style:{color:"#E879F9"}},"Fuchsia/gradient = creativitate (producție observabilă, rețea DMN/ECN/saliență schematică): "),
       FL_BRAIN_SKILLS.filter(s=>s.family==="creative").map(s=>s.label).join(" · ")),
-    h("div",null,FL_BRAIN_LEGEND+" "+FL_BRAIN_OVERLAP+" Gri mijlociu = spațiu de creștere · gri-cenușiu = fără date încă · contur hașurat = încă adunăm semne · romb = structură profundă — schematic, nu suprafață · gri-violet = restul creierului."));
+    h("div",null,FL_BRAIN_LEGEND+" "+FL_BRAIN_OVERLAP+" Gri mijlociu = spațiu de creștere · gri-cenușiu = fără date încă · contur hașurat = nemăsurat (sub prag / fără ocazie ≠ zero) · romb = structură profundă — schematic, nu suprafață · gri-violet = restul creierului."));
   return h("div",{"data-fl":isCompact?"parent-brain-compact":parentMode?"parent-brain":"dig-brain",
     className:"fl-brain"+(parentMode?" fl-brain-parent":"")+(isCompact?" fl-brain-compact":""),
     style:{background:"#141026",border:"1px solid #A78BFA55",borderRadius:16,padding:isCompact?"14px 16px":"16px 18px",marginBottom:16,boxSizing:"border-box",maxWidth:"100%",overflow:"hidden"}},
@@ -12117,7 +12188,10 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
           " · încredere "+selStats.confidence)
         :h("div",{style:{fontSize:12.5,color:"#FDBA74",lineHeight:1.6,marginTop:4}},
           selStats.score==null?
-            "Încă adunăm semne pentru această aptitudine."+(isCompact?"":" Acasă: "+selSkill.home):
+            (parentMode?flCapFirst(flParentEvidencePhrase(selStats,{singleEvent:selSkill.family==="social"}))+
+              " pentru această aptitudine."
+              :"Nemăsurat: "+flTeacherEvidenceLine(selStats,{singleEvent:selSkill.family==="social"})+".")+
+            (isCompact?"":" Acasă: "+selSkill.home):
             selSkill.family==="creative"?
               (parentMode?
                 flCreatParentWording(selStats)+
@@ -12133,8 +12207,8 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
                 selStats.n+" elevi măsurați · "+selStats.evidence+" dovezi · încredere "+
                 selStats.confidence+" · tendință "+selStats.trend.arrow+"."):
             (parentMode?
-              "Semne recente dintr-un singur eveniment (Secret Santa), cu încredere scăzută — o fotografie a unui moment, nu o judecată despre copil."+(isCompact?"":" Acasă: "+selSkill.home):
-              selStats.n+" elevi măsurați · "+selStats.evidence+" dovezi · încredere scăzută · 1 eveniment. Formula și steagurile de eroare sunt în panoul de generozitate Secret Santa."))):null,
+              "Semne recente dintr-un singur moment frumos (Secret Santa) — o fotografie a unui moment, nu o judecată despre copil."+(isCompact?"":" Acasă: "+selSkill.home):
+              flTeacherEvidenceLine(selStats,{singleEvent:true})+". Formula și steagurile de eroare sunt în panoul de generozitate Secret Santa."))):null,
     h("div",{className:"fl-brain-legend",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8,marginTop:10}},
       FL_BRAIN_SKILLS.filter(s=>flDomainVisible(domain,s)).map(s=>{const r=stats[s.k];
         return h("button",{key:s.k,onClick:()=>setSel(sel===s.k?null:s.k),
@@ -12148,7 +12222,7 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
             h("span",{style:{fontWeight:900,fontSize:13}},s.label)),
           h("div",{style:{fontSize:12,color:(s.mapped||r.score!=null)?s.color:"#FDBA74",fontWeight:800,marginTop:3}},
             parentMode?flBrainParentBand(s,r)
-              :r.score==null?(s.family==="ling"?"fără date":"încă adunăm semne")
+              :r.score==null?("nemăsurat · dovezi="+(r.evidence||0))
               :r.score+"% · "+r.stage),
           parentMode?null:h("div",{style:{fontSize:11.5,color:"#C7C8E0",fontWeight:700}},FL_BRAIN_SUBTITLES[s.k]||""),
           parentMode?null:h("div",{style:{fontSize:11,color:"#8A86A8",fontStyle:"italic",lineHeight:1.45}},s.region),
@@ -17280,7 +17354,7 @@ function FlNewParamsPanel({students,classes,onTab}){
         teach?null:h("span",{style:{color:"#FCA5A5",fontWeight:800}},
           " · 📲 de încurajat: ",r.atRisk)),
       h("div",null,r.rows.map(row=>chip(
-        (row.label||row.k)+": "+(row.median==null?"semne puține":row.median)+
+        (row.label||row.k)+": "+(row.median==null?"nemăsurat suficient":row.median)+
         " ("+(row.measured||0)+"/"+r.n+" măsurați)",row.color))),
       h("div",{"data-fl":"gapvis-counts",style:{fontSize:12,color:"#A5A2C0",marginTop:5}},
         "👁️ Vizibilitate lacune: 🌍 comune ",r.vis?r.vis.comuna:0,
@@ -17293,7 +17367,7 @@ function FlNewParamsPanel({students,classes,onTab}){
           " "+b.median).join(" · ")):null)),
     h("div",{style:{fontSize:12.5,color:"#C7C8E0",marginTop:10,lineHeight:1.7}},
       "🎯 Acuratețe DIG (porți): numeric ",sum.gates.numeric,
-      " · bandă ",sum.gates.band," · adunăm semne ",sum.gates.gathering,
+      " · bandă ",sum.gates.band," · sub prag (nemăsurat) ",sum.gates.gathering,
       teach?null:h("span",null," · 📲 total de încurajat acum: ",sum.atRiskTotal)),
     teach?null:Object.keys(sum.barriers).length?h("div",{"data-fl":"barrier-actions",
       style:{fontSize:12.5,color:"#FDBA74",lineHeight:1.7,marginTop:6}},
@@ -33078,7 +33152,7 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
         ctx.globalAlpha=(sel&&sel!==nd.k?0.35:0.55+0.45*Math.max(0,Math.min(1,(nd.z+1.2)/2.4)));
         ctx.lineWidth=3.5;ctx.strokeStyle="rgba(10,8,24,0.9)";
         const label=mode==="social"
-          ?nd.short+(row&&row.sufficient?" · "+row.median:" · semne puține")
+          ?nd.short+(row&&row.sufficient?" · "+row.median:" · nemăsurat suficient")
           :nd.short+(row&&row.active?" · "+row.priority:"");
         ctx.strokeText(label,nd.x,nd.y-10);ctx.fillStyle=col;ctx.fillText(label,nd.x,nd.y-10);
         // skill identity survives heat: dot + underline in aptitude colour
@@ -33095,7 +33169,7 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
             ?(row&&row.sufficient
               ?"mediană "+row.median+" · "+row.measured+" din "+socialAgg.pupils+
                 " elevi măsurați"+(row.trend?" · "+row.trend:"")
-              :"semne puține · "+(row?row.measured:0)+" din "+socialAgg.pupils+" elevi măsurați")
+              :"nemăsurat suficient · "+(row?row.measured:0)+" din "+socialAgg.pupils+" elevi măsurați")
             :flClassBrainDetailLine(row,brain.pupils);
           ctx.strokeText(dl,nd.x,nd.y+4);ctx.fillStyle="#E8E6F5";ctx.fillText(dl,nd.x,nd.y+4);
         }
@@ -33224,7 +33298,7 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
         h("b",{style:{color:"#FDE68A"}},"galben 22–37 = de urmărit"),
         "; culoarea aptitudinii <22 = fără prioritate. Punctul colorat de lângă etichetă păstrează culoarea aptitudinii. Nu e o măsurătoare a creierului și nu e o etichetă pentru elevi. Apasă o zonă ca să vezi elevii cu lacune acolo.")
       :h("div",{style:{fontSize:12.5,color:"#A5A2C0",marginBottom:10,lineHeight:1.5}},
-        "Empatie, cooperare, reglare, bunătate, încredere, siguranță și creativitate — mediana clasei dintre elevii măsurați, în culorile lor; umplerea = mediana, conturul pal = semne puține (sub 3 elevi măsurați sau sub 30%). ",
+        "Empatie, cooperare, reglare, bunătate, încredere, siguranță și creativitate — mediana clasei dintre elevii măsurați, în culorile lor; umplerea = mediana, conturul pal = nemăsurat suficient (sub 3 elevi măsurați sau sub 30%; fără ocazie ≠ zero). ",
         "Nu e o trăsătură a clasei și nu e clasament: fără nume, fără roșu de deficit. Culoarea = domeniul, nu emisfera. Apasă o zonă pentru detaliul agregat."),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap"}},
       h("div",{style:{flex:"1 1 340px",minWidth:280}},
@@ -33270,7 +33344,7 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
             style:{background:"none",border:"none",color:"#fff",fontSize:13.5,
               fontWeight:800,cursor:"pointer",padding:0,textAlign:"left"}},
             h("span",{style:{color:r.color}},"● "+r.short),
-            r.sufficient?" · mediană "+r.median+(r.trend?" "+r.trend:""):" · semne puține"),
+            r.sufficient?" · mediană "+r.median+(r.trend?" "+r.trend:""):" · nemăsurat suficient"),
           h("div",{style:{fontSize:12,color:"#A5A2C0",marginTop:3,lineHeight:1.5}},
             r.measured+" din "+socialAgg.pupils+" elevi cu semne suficiente",
             r.highlights.length?h("div",null,"Sub-semne agregate: "+
@@ -33300,8 +33374,8 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
           socOf[sel].sufficient
             ?"mediană "+socOf[sel].median+" din "+socOf[sel].measured+
               " elevi măsurați (din "+socialAgg.pupils+")"
-            :"semne puține — "+socOf[sel].measured+" din "+socialAgg.pupils+
-              " elevi măsurați; încă adunăm semne",
+            :"nemăsurat suficient — "+socOf[sel].measured+" din "+socialAgg.pupils+
+              " elevi măsurați; fără ocazie ≠ zero",
           h("div",null,socOf[sel].opportunity)),
         mode==="social"&&h("div",{"data-fl":"class-connectivity",style:{marginTop:8,fontSize:12.5,color:"#C7C8E0",lineHeight:1.65}},
           h("b",{style:{color:"#F5C542"}},"🌉 Punți mediane ale clasei "),
@@ -35183,7 +35257,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.035";
+const APP_VERSION="v3.036";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

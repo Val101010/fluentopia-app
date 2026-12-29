@@ -18131,7 +18131,9 @@ function flAudit23NewLog(before,after){
     .filter(x=>x&&x.id&&!oldIds.has(x.id));
 }
 // docs: [{day,studentId,name,data}] -> raport candidați (pur, testabil).
-function flAudit23Analyse(docs,repaired){
+function flAudit23Analyse(docs,repaired,current){
+  const curById={};(current||[]).forEach(x=>{if(x&&x.id)curById[x.id]=x;});
+  const resolved=[];
   const byStudent={};
   (docs||[]).forEach(d=>{
     if(!d||FL_AUDIT23_DAYS.indexOf(d.day)<0||!d.studentId)return;
@@ -18179,14 +18181,28 @@ function flAudit23Analyse(docs,repaired){
           "pointsLog are urma, xm26 (fără sack.pts) identic 23→24 Dec");
       else if(/calendar|advent/i.test(r)&&
           flAudit23FieldSame("winter",d23.winter,d24.winter)&&
-          flAudit23FieldSame("adventGame26",d23.adventGame26,d24.adventGame26)&&
-          !((repaired||[]).some(rp=>rp.studentId===rec.id&&
-            (rp.windows||[]).map(Number).indexOf(
-              Number((String(e.id||"").match(/once-advent26-(\d+)/)||
-                r.match(/fereastra (\d+)/)||[])[1]))>=0)))
-        push("winter","deschidere calendar fără urmă nested",e,
+          flAudit23FieldSame("adventGame26",d23.adventGame26,d24.adventGame26)){
+        const win=Number((String(e.id||"").match(/once-advent26-(\d+)/)||
+          r.match(/fereastra (\d+)/)||[])[1]);
+        const cur=curById[rec.id];
+        const markedNow=!!(cur&&win&&
+          (cur.advent26||[]).map(Number).indexOf(win)>=0);
+        const repairedRec=(repaired||[]).some(rp=>
+          rp.studentId===rec.id&&(rp.windows||[]).map(Number)
+            .indexOf(win)>=0);
+        if(markedNow||repairedRec)
+          resolved.push({studentId:rec.id,name:rec.name,
+            classId:rec.classId,field:"winter",window:win,
+            kind:"deschidere calendar rezolvată între timp",
+            reason:r,date:String(e.date||""),delta,
+            value:Math.abs(delta),
+            detail:markedNow?"fereastra "+win+" e marcată în starea "+
+              "curentă (advent26), deși backupurile 23→24 nu o arată"
+              :"fereastra "+win+" are înregistrare de reparare"});
+        else push("winter","deschidere calendar fără urmă nested",e,
           Math.abs(delta),"medie",
           "pointsLog are urma, winter/adventGame26 identice 23→24 Dec");
+      }
     });
     FL_AUDIT23_FIELDS.forEach(f=>{
       const had=d23[f]&&typeof d23[f]==="object"&&
@@ -18200,9 +18216,9 @@ function flAudit23Analyse(docs,repaired){
   });
   const students=new Set(candidates.map(c=>c.studentId));
   const fields=new Set(candidates.map(c=>c.field));
-  return {scanned,candidates,
+  return {scanned,candidates,resolved,
     aggregate:{students:students.size,fields:fields.size,
-      total:candidates.length,
+      total:candidates.length,resolvedTotal:resolved.length,
       value:candidates.reduce((a,c)=>a+(c.value||0),0)}};
 }
 function flAudit23ReportText(result,clsName){
@@ -18210,8 +18226,9 @@ function flAudit23ReportText(result,clsName){
   const lines=["Audit date nested 23 Dec 2026 (doar citire, "+
     new Date().toISOString()+")",
     "Elevi scanați (backup 23+24 Dec): "+result.scanned,
-    "Candidați: "+a.total+" la "+a.students+" elevi, "+a.fields+
-      " câmpuri, valoare estimată totală "+a.value+" puncte",""];
+    "Candidați activi: "+a.total+" la "+a.students+" elevi, "+a.fields+
+      " câmpuri, valoare estimată totală "+a.value+" puncte · rezolvate "
+      +"între timp: "+(a.resolvedTotal||0),""];
   result.candidates.forEach(c=>{
     lines.push("- "+c.name+" ("+(clsName?clsName(c.classId):c.classId)+
       ") · "+c.field+" · "+c.kind+" · încredere "+c.confidence);
@@ -18220,7 +18237,13 @@ function flAudit23ReportText(result,clsName){
     lines.push("  "+c.detail+" · valoare estimată "+c.value+" puncte");
   });
   if(!result.candidates.length)
-    lines.push("Niciun candidat găsit în backupurile 23/24/25 Dec.");
+    lines.push("Niciun candidat activ; istoricul 23/24/25 Dec e "+
+      "împăcat cu starea curentă.");
+  (result.resolved||[]).forEach(c=>{
+    lines.push("- REZOLVAT ÎNTRE TIMP: "+c.name+" ("+
+      (clsName?clsName(c.classId):c.classId)+") · fereastra "+
+      c.window+" · "+c.detail);
+  });
   lines.push("","Nicio reparare aplicată; fiecare candidat cere "+
     "aprobarea cifrei de către Mr Vale.");
   return lines.join("\n");
@@ -18321,7 +18344,7 @@ function FlAudit23Panel({classes,students}){
           (x.repaired||[]).forEach(r=>repaired.push(r));}catch(e){}});
       }catch(e){}
       setState({phase:"done",docs:docs.length,
-        result:flAudit23Analyse(docs,repaired)});
+        result:flAudit23Analyse(docs,repaired,students||[])});
     }catch(e){
       setState({phase:"error",
         error:String((e&&e.code)||"")+" "+String((e&&e.message)||e)});
@@ -18415,8 +18438,9 @@ function FlAudit23Panel({classes,students}){
     kids.push(h("div",{key:"agg",style:{fontSize:12.5,color:"#E8E6F5",
       marginTop:10,lineHeight:1.7}},
       "Documente citite: "+state.docs+" · elevi scanați: "+r.scanned+
-      " · candidați: "+a.total+" la "+a.students+" elevi, "+a.fields+
-      " câmpuri · valoare estimată "+a.value+" puncte"));
+      " · candidați activi: "+a.total+" la "+a.students+" elevi, "+
+      a.fields+" câmpuri · valoare estimată "+a.value+" puncte"+
+      " · rezolvate între timp: "+(a.resolvedTotal||0)));
     if(r.candidates.length){
       kids.push(h("button",{key:"x",style:{...btn,marginTop:8},
         onClick:()=>setOpen(!open)},
@@ -18433,7 +18457,9 @@ function FlAudit23Panel({classes,students}){
             c.detail+" · valoare estimată "+c.value+" puncte"))));
     }else kids.push(h("div",{key:"ok",style:{fontSize:12.5,
       color:"#4ADE80",marginTop:8}},
-      "✓ Niciun candidat în backupurile 23/24/25 Dec."));
+      "✓ Niciun candidat activ — istoricul e împăcat cu starea curentă."+
+      ((r.resolved||[]).length?" "+r.resolved.length+
+        " rezolvate între timp (detalii în raportul copiat).":"")));
     kids.push(h("button",{key:"cp",style:{...btn,marginTop:10},
       onClick:()=>{try{navigator.clipboard.writeText(
         flAudit23ReportText(r,clsName));}catch(e){}}},
@@ -39280,7 +39306,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.061";
+const APP_VERSION="v3.062";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

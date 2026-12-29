@@ -10355,6 +10355,63 @@ function FlBrainDocs({parentMode}){
       "Încrederea măsurătorii crește cu numărul de lacune, numărul de dovezi și prospețimea ultimei măsurători."),
     FL_BRAIN_SKILLS.map(row));
 }
+
+// v1039: zoom + spot explanations (pure helpers, fixture-tested).
+function flBrainZoomClamp(z){return Math.max(0.7,Math.min(3.2,Number(z)||1))}
+function flBrainZoomToward(view,cx,cy,W,H,newScale){
+  const scale=flBrainZoomClamp(newScale),old=view.scale||1;
+  const vx=(cx-W/2-(view.panX||0))/old,vy=(cy-H/2-(view.panY||0))/old;
+  return{scale:scale,panX:cx-W/2-vx*scale,panY:cy-H/2-vy*scale};
+}
+function flBrainHitTest(nodes,x,y){
+  let best=null,bd=1e9;
+  (nodes||[]).forEach(n=>{
+    const r=Math.max(42,n.r||0);
+    const d=Math.hypot(x-n.x,y-n.y)/r-(n.z||0)*0.08;
+    if(Math.hypot(x-n.x,y-n.y)<=r&&d<bd){bd=d;best=n}
+  });
+  return best;
+}
+function flBrainDetailLine(sk,r){
+  if(!sk||!r)return "";
+  if(r.score==null)return sk.family==="social"?"nemapat":"fără date";
+  return r.score+"% · "+(sk.family==="social"?"1 eveniment":r.stage);
+}
+function flBrainSpotInfo(sk,r,parentMode){
+  if(!sk||!r)return null;
+  const social=sk.family==="social";
+  const headline=r.score==null?(social?"nemapat încă":"fără date"):r.score+"% · "+r.stage;
+  const greyNote=r.score==null
+    ?(social?"Negrul cu contur colorat = încă nemapat: fără date reale, nu inventăm scor."
+      :"Gri-cenușiul = mapat, dar încă fără date pentru această aptitudine.")
+    :"Colorat = consolidat ("+r.score+"% din zonă); griul din zonă = lacuna rămasă.";
+  const lines=[];
+  if(parentMode){
+    if(social){
+      lines.push(r.score==null
+        ?"Încă nu avem o măsurătoare pentru această competență socială."
+        :"Măsurat dintr-un singur eveniment (Secret Santa), cu încredere scăzută — o fotografie a unui moment, nu o judecată despre copil.");
+    }else{
+      lines.push("Ce poate deja: "+r.learned+" lucruri învățate.");
+      lines.push("Ce urmează: "+(r.open+r.review)+" de exersat.");
+    }
+    lines.push("Acasă: "+sk.home);
+  }else{
+    if(social){
+      lines.push(r.score==null
+        ?"Fără date reale: zona rămâne neagră nemapată."
+        :r.n+" elevi măsurați · "+r.evidence+" dovezi · încredere scăzută · 1 eveniment");
+    }else{
+      lines.push(r.open+" deschise · "+r.review+" în revizie · "+r.learned+" învățate");
+      lines.push(r.evidence+" dovezi · ultima măsurătoare "+
+        (typeof flBrainDate==="function"?flBrainDate(r.lastSeen):"—")+
+        " · încredere "+r.confidence);
+      if(r.stale)lines.push(r.stale+" lacune învechite (>21 zile nemăsurate)");
+    }
+  }
+  return{title:sk.label,color:sk.color,region:sk.region,fn:sk.fn,
+    headline:headline,lines:lines,greyNote:greyNote};
+}
 function FlDigBrain({students,classes,student,parentMode}){
   const h=React.createElement;
   const realClasses=(classes||[]).filter(c=>String(c.name).trim().toLowerCase()!=="test");
@@ -10362,14 +10419,45 @@ function FlDigBrain({students,classes,student,parentMode}){
   const [sel,setSel]=React.useState(null);const [panel,setPanel]=React.useState(parentMode?null:"docs");
   const [paused,setPaused]=React.useState(false);
   const [showLabels,setShowLabels]=React.useState(()=>{try{return localStorage.getItem("fl-brain-labels")!=="0"}catch(e){return true}});
-  const rotRef=React.useRef({x:-0.35,y:0.6,drag:false,lx:0,ly:0,paused:false});
+  const rotRef=React.useRef({x:-0.35,y:0.6,drag:false,lx:0,ly:0,paused:false,
+    scale:1,tScale:1,panX:0,panY:0,tPanX:0,tPanY:0,nodesProj:[]});
   const canvasRef=React.useRef(null);
+  const ptrRef=React.useRef({map:new Map(),pinch:null,downAt:0,moved:0,pan:false,lastTap:0});
+  const [zoomPct,setZoomPct]=React.useState(100);
+  const [spot,setSpot]=React.useState(null);
+  const [hover,setHover]=React.useState(null);
   const pool=parentMode?(student?[student]:[]):(students||[]).filter(st=>{
     const c=(classes||[]).find(x=>x.id===st.classId);
     if(!c||String(c.name).trim().toLowerCase()==="test")return false;
     if(pupilId!=="all")return st.id===pupilId;
     return clsId==="all"||st.classId===clsId});
   const stats=flBrainStats(pool);
+  const applyZoom=(cx,cy,newScale)=>{
+    const cv=canvasRef.current;if(!cv)return;
+    const R=rotRef.current;
+    const v=flBrainZoomToward({scale:R.tScale,panX:R.tPanX,panY:R.tPanY},
+      cx,cy,cv.width,cv.height,newScale);
+    R.tScale=v.scale;R.tPanX=v.panX;R.tPanY=v.panY;
+    setZoomPct(Math.round(v.scale*100));
+  };
+  const resetView=()=>{
+    const R=rotRef.current;
+    R.x=-0.35;R.y=0.6;R.tScale=1;R.tPanX=0;R.tPanY=0;
+    setZoomPct(100);setSpot(null);setHover(null);
+  };
+  React.useEffect(()=>{
+    const cv=canvasRef.current;if(!cv)return;
+    const onWheel=e=>{
+      e.preventDefault();
+      const rect=cv.getBoundingClientRect();
+      const cx=(e.clientX-rect.left)*cv.width/Math.max(1,rect.width);
+      const cy=(e.clientY-rect.top)*cv.height/Math.max(1,rect.height);
+      const R=rotRef.current;
+      applyZoom(cx,cy,R.tScale*Math.exp(-e.deltaY*0.0016));
+    };
+    cv.addEventListener("wheel",onWheel,{passive:false});
+    return()=>cv.removeEventListener("wheel",onWheel);
+  },[]);
   React.useEffect(()=>{
     if(parentMode)return; // părintele nu generează logare DIG
     try{if(typeof flTmLog==="function"){
@@ -10414,17 +10502,25 @@ function FlDigBrain({students,classes,student,parentMode}){
       if(!alive)return;
       const R=rotRef.current;
       if(!R.drag&&!R.paused)R.y+=0.004;
+      R.scale+=(R.tScale-R.scale)*0.22;
+      R.panX+=(R.tPanX-R.panX)*0.22;
+      R.panY+=(R.tPanY-R.panY)*0.22;
       const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
       const cx=Math.cos(R.x),sx=Math.sin(R.x),cy=Math.cos(R.y),sy=Math.sin(R.y);
       const S=Math.min(W,H)*0.45;
       const project=(x,y,z)=>{
         let px=x*cy+z*sy,pz=-x*sy+z*cy,py=y*cx-pz*sx;pz=y*sx+pz*cx;
         const persp=4/(4-pz);
-        return{x:W/2+px*S*persp,y:H/2-(py+0.1)*S*persp,z:pz,persp};
+        return{x:W/2+R.panX+px*S*persp*R.scale,
+          y:H/2+R.panY-(py+0.1)*S*persp*R.scale,z:pz,persp};
       };
+      R.nodesProj=nodes.map(nd=>{
+        const q=project(nd.c[0],nd.c[1],nd.c[2]);
+        return{k:nd.k,x:q.x,y:q.y,z:q.z,r:nd.c[3]*S*R.scale*q.persp};
+      });
       const proj=pts.map(p=>{
         const q=project(p.x,p.y,p.z);
-        return{x:q.x,y:q.y,z:q.z,r:p.r*S/215*q.persp,k:p.k,hash:p.hash};
+        return{x:q.x,y:q.y,z:q.z,r:p.r*S/215*q.persp*Math.sqrt(R.scale),k:p.k,hash:p.hash};
       }).sort((a,b)=>a.z-b.z);
       proj.forEach(p=>{
         let alpha=0.35+0.65*((p.z+1.2)/2.4);
@@ -10453,6 +10549,7 @@ function FlDigBrain({students,classes,student,parentMode}){
           const q=project(n[0]*1.12,n[1]+0.06,n[2]*1.12);
           const dx=q.x-W/2,dy=q.y-H/2,dl=Math.max(1,Math.hypot(dx,dy));
           return{k:sk.k,text:sk.short||sk.label,color:sk.color,
+            detail:R.scale>=1.6?flBrainDetailLine(sk,stats[sk.k]):null,
             x:q.x+dx/dl*26,y:q.y+dy/dl*26,z:q.z,persp:q.persp};
         }).sort((a,b)=>a.y-b.y);
         for(let i=1;i<labs.length;i++){
@@ -10479,6 +10576,12 @@ function FlDigBrain({students,classes,student,parentMode}){
           ctx.lineWidth=5;ctx.strokeStyle="rgba(8,6,20,0.92)";
           ctx.strokeText(L.text,L.x,L.y);
           ctx.fillStyle=L.color;ctx.fillText(L.text,L.x,L.y);
+          if(L.detail){
+            const dfs=Math.round(fs*0.62);
+            ctx.font="800 "+dfs+"px system-ui,sans-serif";
+            ctx.lineWidth=4;ctx.strokeText(L.detail,L.x,L.y+fs*0.85);
+            ctx.fillStyle="#E8E6F5";ctx.fillText(L.detail,L.x,L.y+fs*0.85);
+          }
         });
         ctx.textBaseline="alphabetic";
       }
@@ -10549,14 +10652,124 @@ function FlDigBrain({students,classes,student,parentMode}){
         h("option",{value:"all"},"Toate clasele"),realClasses.map(c=>h("option",{key:c.id,value:c.id},c.name))),
       h("select",{value:pupilId,onChange:e=>setPupilId(e.target.value),style:selStyle},
         h("option",{value:"all"},"Toți elevii"),pupils.map(st=>h("option",{key:st.id,value:st.id},st.name)))),
-    h("canvas",{ref:canvasRef,width:1240,height:760,
+    h("div",{style:{position:"relative"}},
+    h("canvas",{ref:canvasRef,width:1240,height:760,"data-fl":"brain-canvas",
       style:{width:"100%",maxWidth:"100%",height:"auto",display:"block",margin:"0 auto",cursor:"grab",
         touchAction:"none",background:"radial-gradient(ellipse at center,#1B1533 0%,#141026 72%)",borderRadius:14},
-      onPointerDown:e=>{rotRef.current.drag=true;rotRef.current.lx=e.clientX;rotRef.current.ly=e.clientY},
-      onPointerMove:e=>{const R=rotRef.current;if(!R.drag)return;
-        R.y+=(e.clientX-R.lx)*0.01;R.x+=(e.clientY-R.ly)*0.01;R.lx=e.clientX;R.ly=e.clientY},
-      onPointerUp:()=>{rotRef.current.drag=false},
-      onPointerLeave:()=>{rotRef.current.drag=false}}),
+      onContextMenu:e=>e.preventDefault(),
+      onDoubleClick:()=>resetView(),
+      onPointerDown:e=>{
+        const cv=canvasRef.current;try{cv.setPointerCapture(e.pointerId)}catch(err){}
+        const P=ptrRef.current;
+        P.map.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(P.map.size===2){
+          const pts2=[...P.map.values()];
+          P.pinch={d:Math.hypot(pts2[0].x-pts2[1].x,pts2[0].y-pts2[1].y),
+            mx:(pts2[0].x+pts2[1].x)/2,my:(pts2[0].y+pts2[1].y)/2,
+            scale:rotRef.current.tScale};
+          rotRef.current.drag=false;
+        }else{
+          rotRef.current.drag=true;rotRef.current.lx=e.clientX;rotRef.current.ly=e.clientY;
+          P.downAt=Date.now();P.moved=0;
+          P.pan=!!e.shiftKey||e.button===2;
+        }
+        setHover(null);
+      },
+      onPointerMove:e=>{
+        const cv=canvasRef.current,R=rotRef.current,P=ptrRef.current;
+        const rect=cv.getBoundingClientRect();
+        const toCanvas=(cx,cy)=>[(cx-rect.left)*cv.width/Math.max(1,rect.width),
+          (cy-rect.top)*cv.height/Math.max(1,rect.height)];
+        if(P.map.has(e.pointerId))P.map.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(P.pinch&&P.map.size>=2){
+          const pts2=[...P.map.values()];
+          const d=Math.hypot(pts2[0].x-pts2[1].x,pts2[0].y-pts2[1].y);
+          const mx=(pts2[0].x+pts2[1].x)/2,my=(pts2[0].y+pts2[1].y)/2;
+          const [ccx,ccy]=toCanvas(mx,my);
+          if(P.pinch.d>0)applyZoom(ccx,ccy,P.pinch.scale*d/P.pinch.d);
+          const k=cv.width/Math.max(1,rect.width);
+          R.tPanX+=(mx-P.pinch.mx)*k;R.tPanY+=(my-P.pinch.my)*k;
+          P.pinch.mx=mx;P.pinch.my=my;P.moved=99;
+          return;
+        }
+        if(!R.drag){
+          if(e.pointerType==="mouse"){
+            const [hx,hy]=toCanvas(e.clientX,e.clientY);
+            const hit=flBrainHitTest(R.nodesProj,hx,hy);
+            if(hit){
+              const sk2=flBrainSkill(hit.k);
+              const hv={k:hit.k,text:(sk2.short||sk2.label)+" · "+
+                flBrainDetailLine(sk2,stats[hit.k]),
+                left:Math.round(Math.max(4,Math.min(96,100*hx/cv.width))),
+                top:Math.round(Math.max(4,Math.min(96,100*hy/cv.height)))};
+              setHover(prev=>prev&&prev.k===hv.k&&prev.left===hv.left&&
+                prev.top===hv.top?prev:hv);
+            }else setHover(null);
+          }
+          return;
+        }
+        const dx=e.clientX-R.lx,dy=e.clientY-R.ly;
+        P.moved+=Math.abs(dx)+Math.abs(dy);
+        if(P.pan){
+          const k=cv.width/Math.max(1,rect.width);
+          R.tPanX+=dx*k;R.tPanY+=dy*k;
+        }else{
+          R.y+=dx*0.01;R.x+=dy*0.01;
+        }
+        R.lx=e.clientX;R.ly=e.clientY;
+      },
+      onPointerUp:e=>{
+        const cv=canvasRef.current,R=rotRef.current,P=ptrRef.current;
+        const wasPinch=!!P.pinch;
+        P.map.delete(e.pointerId);
+        if(P.map.size<2)P.pinch=null;
+        const wasDrag=R.drag;R.drag=false;
+        if(wasPinch||!wasDrag||P.moved>7||Date.now()-P.downAt>450)return;
+        const now=Date.now();
+        if(now-P.lastTap<350){P.lastTap=0;resetView();return}
+        P.lastTap=now;
+        const rect=cv.getBoundingClientRect();
+        const hx=(e.clientX-rect.left)*cv.width/Math.max(1,rect.width);
+        const hy=(e.clientY-rect.top)*cv.height/Math.max(1,rect.height);
+        const hit=flBrainHitTest(R.nodesProj,hx,hy);
+        if(hit){
+          setSel(hit.k);
+          setSpot({k:hit.k,
+            left:Math.max(18,Math.min(82,100*hx/cv.width)),
+            top:Math.max(6,Math.min(94,100*hy/cv.height))});
+        }else{setSel(null);setSpot(null)}
+      },
+      onPointerCancel:e=>{ptrRef.current.map.delete(e.pointerId);
+        ptrRef.current.pinch=null;rotRef.current.drag=false},
+      onPointerLeave:()=>setHover(null)}),
+    hover&&!spot?h("div",{"data-fl":"brain-hover",style:{position:"absolute",
+      left:hover.left+"%",top:hover.top+"%",transform:"translate(-50%,-160%)",
+      background:"rgba(10,8,24,0.92)",border:"1px solid #3B3757",borderRadius:8,
+      padding:"3px 9px",fontSize:12,fontWeight:800,color:"#E8E6F5",
+      pointerEvents:"none",whiteSpace:"nowrap",zIndex:3}},hover.text):null,
+    spot?(()=>{const info=flBrainSpotInfo(flBrainSkill(spot.k),stats[spot.k],parentMode);
+      if(!info)return null;
+      const below=spot.top<34;
+      return h("div",{"data-fl":"brain-spot-card",style:{position:"absolute",
+        left:spot.left+"%",top:spot.top+"%",
+        transform:"translate(-50%,"+(below?"14px":"calc(-100% - 14px)")+")",
+        width:250,maxWidth:"86%",background:"rgba(13,10,28,0.96)",
+        border:"1px solid "+info.color,borderRadius:12,padding:"10px 12px",
+        color:"#E8E6F5",zIndex:4,boxShadow:"0 10px 30px rgba(0,0,0,0.55)"}},
+        h("button",{"aria-label":"Închide explicația",
+          onClick:()=>{setSpot(null);setSel(null)},
+          style:{position:"absolute",top:4,right:8,background:"none",border:"none",
+            color:"#A5A2C0",fontSize:16,cursor:"pointer",fontWeight:900}},"✕"),
+        h("div",{style:{fontWeight:900,fontSize:14,color:info.color,paddingRight:18}},
+          info.title+" · "+info.headline),
+        h("div",{style:{fontSize:11.5,color:"#8A86A8",fontStyle:"italic",lineHeight:1.45}},
+          "Zone: "+info.region),
+        h("div",{style:{fontSize:12.5,lineHeight:1.55,marginTop:4}},info.fn),
+        info.lines.map((l,i)=>h("div",{key:i,
+          style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.55}},l)),
+        h("div",{style:{fontSize:11.5,color:"#A5A2C0",lineHeight:1.5,marginTop:5}},
+          info.greyNote));
+    })():null),
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginTop:10,alignItems:"center"}},
       viewBtn("◀ Stânga (limbaj)",-0.15,Math.PI/2),viewBtn("Sus",1.15,0.6),
       viewBtn("Dreapta ▶",-0.15,-Math.PI/2),viewBtn("Față",-0.15,0),
@@ -10570,7 +10783,27 @@ function FlDigBrain({students,classes,student,parentMode}){
         style:{background:showLabels?"#2E2850":"#17122A",color:"#E8E6F5",
           border:"1px solid "+(showLabels?"#A78BFA":"#2E2850"),borderRadius:10,
           padding:"6px 10px",fontWeight:800,cursor:"pointer",fontSize:12.5}},
-        "🏷️ Etichete "+(showLabels?"pornite":"oprite"))),
+        "🏷️ Etichete "+(showLabels?"pornite":"oprite")),
+      h("button",{"data-fl":"brain-zoom-out","aria-label":"Micșorează",
+        onClick:()=>{const cv=canvasRef.current;
+          if(cv)applyZoom(cv.width/2,cv.height/2,rotRef.current.tScale/1.3)},
+        style:{background:"#17122A",color:"#E8E6F5",border:"1px solid #2E2850",
+          borderRadius:10,padding:"6px 11px",fontWeight:900,cursor:"pointer",fontSize:14}},"−"),
+      h("span",{"data-fl":"brain-zoom-pct",
+        style:{fontSize:12.5,fontWeight:800,color:"#A5A2C0",minWidth:44,textAlign:"center"}},
+        zoomPct+"%"),
+      h("button",{"data-fl":"brain-zoom-in","aria-label":"Mărește",
+        onClick:()=>{const cv=canvasRef.current;
+          if(cv)applyZoom(cv.width/2,cv.height/2,rotRef.current.tScale*1.3)},
+        style:{background:"#17122A",color:"#E8E6F5",border:"1px solid #2E2850",
+          borderRadius:10,padding:"6px 11px",fontWeight:900,cursor:"pointer",fontSize:14}},"＋"),
+      h("button",{"data-fl":"brain-zoom-reset",
+        onClick:()=>resetView(),
+        style:{background:"#17122A",color:"#C7C8E0",border:"1px solid #2E2850",
+          borderRadius:10,padding:"6px 10px",fontWeight:700,cursor:"pointer",fontSize:12.5}},
+        "⟲ Resetează vederea")),
+    h("div",{style:{fontSize:11.5,color:"#8A86A8",marginTop:7,lineHeight:1.5}},
+      "Zoom: rotiță de mouse sau pinch cu două degete · trage = rotește · Shift+trage = mută vederea · apasă un spot colorat = explicație · dublu-click / dublă atingere = resetare."),
     selSkill&&selStats?h("div",{"data-fl":"brain-sel-detail",
       style:{marginTop:12,background:"#0F0C1C",border:"1px solid "+selSkill.color+"88",borderRadius:12,padding:"12px 14px"}},
       h("div",{style:{fontWeight:900,fontSize:14,color:"#fff"}},selSkill.label,
@@ -31106,7 +31339,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.011";
+const APP_VERSION="v3.012";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

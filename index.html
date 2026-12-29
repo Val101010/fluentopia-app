@@ -31459,14 +31459,22 @@ function flTeacherBoard(students, classes, tests, now) {
 // pupil trait. Alerts are encouragement, teacher-decided, 48h cooldown,
 // quiet hours 21-07 queue on the server (push.js notify()).
 const FL_CLASS_HEAT={red:{color:"#EF4444",label:"🔴 de lucrat acum"},
-  orange:{color:"#F97316",label:"🟠 curând"},
-  yellow:{color:"#EAB308",label:"🟡 de urmărit"},
+  orange:{color:"#FF7A1A",label:"🟠 curând"},
+  yellow:{color:"#FDE68A",label:"🟡 de urmărit"},
   skill:{color:null,label:"culoarea aptitudinii — fără prioritate"}};
 function flClassHeat(priority){
   if(priority>=55)return "red";
   if(priority>=38)return "orange";
   if(priority>=22)return "yellow";
   return "skill";
+}
+// v1045: second label line revealed at class-brain zoom >=160%.
+function flClassBrainDetailLine(row,pupils){
+  if(!row||!row.active)return "fără prioritate · nicio lacună deschisă";
+  const heatWord=row.heat==="red"?"de lucrat acum":row.heat==="orange"?"curând":
+    row.heat==="yellow"?"de urmărit":"fără prioritate";
+  return "prioritate "+row.priority+" · "+heatWord+" · "+row.active+
+    " lacune · "+row.pupilsAffected+"/"+(pupils||0)+" elevi";
 }
 function flClassBrainPriority(students,nowMs){
   const now=typeof nowMs==="number"?nowMs:Date.now();
@@ -31573,10 +31581,62 @@ function flAlertMessage(name,openGaps,skillShort){
 }
 /*FL_CLASSBRAIN:END*/
 
+// v1045 class social/affect/creative aggregate: median of measured pupils,
+// share measured, insufficient gate; NO names, NO ranking, NO red deficit.
+const FL_CLASS_SOCIAL_KEYS=["EMPATIE","COOPERARE","REGLARE","BUNATATE",
+  "INCREDERE","SIGURANTA","CREATIVITATE"];
+function flClassSocialAggregate(students,nowMs){
+  const now=typeof nowMs==="number"?nowMs:Date.now();
+  const pool=(students||[]).filter(Boolean);
+  const acc={};
+  FL_CLASS_SOCIAL_KEYS.forEach(k=>acc[k]={scores:[],evidence:0,sub:{},recent:0,prev:0});
+  const addSub=(k,sub)=>Object.entries(sub||{}).forEach(([sk,sv])=>{
+    const t=acc[k].sub[sk]||(acc[k].sub[sk]={label:sv.label||sk,sum:0,n:0});
+    t.sum+=sv.score;t.n++});
+  pool.forEach(st=>{
+    const soc=(typeof flSocialScores==="function")?flSocialScores(st):{};
+    ["EMPATIE","COOPERARE","REGLARE","BUNATATE"].forEach(k=>{
+      const v=soc[k];if(v&&v.score!=null){acc[k].scores.push(v.score);
+        acc[k].evidence+=v.evidence||0}});
+    const conf=(typeof flConfidenceScores==="function")?flConfidenceScores(st,now):{};
+    ["INCREDERE","SIGURANTA"].forEach(k=>{const v=conf[k];if(!v)return;
+      acc[k].recent+=v.trend?v.trend.recent:0;acc[k].prev+=v.trend?v.trend.prev:0;
+      addSub(k,v.sub);
+      if(v.score!=null){acc[k].scores.push(v.score);acc[k].evidence+=v.evidence||0}});
+    const cr=(typeof flCreativityScores==="function")?flCreativityScores(st,now):null;
+    if(cr){acc.CREATIVITATE.recent+=cr.trend?cr.trend.recent:0;
+      acc.CREATIVITATE.prev+=cr.trend?cr.trend.prev:0;
+      addSub("CREATIVITATE",cr.sub);
+      if(cr.score!=null){acc.CREATIVITATE.scores.push(cr.score);
+        acc.CREATIVITATE.evidence+=cr.evidence||0}}
+  });
+  const rows=FL_CLASS_SOCIAL_KEYS.map(k=>{
+    const sk=(typeof flBrainSkill==="function")?flBrainSkill(k):null;
+    const a=acc[k],sorted=[...a.scores].sort((x,y)=>x-y);
+    const measured=sorted.length;
+    const median=measured?(measured%2?sorted[(measured-1)/2]:
+      Math.round((sorted[measured/2-1]+sorted[measured/2])/2)):null;
+    const share=pool.length?measured/pool.length:0;
+    const sufficient=measured>=3&&share>=0.3;
+    const highlights=Object.values(a.sub).filter(t=>t.n>=2)
+      .map(t=>({label:t.label,mean:Math.round(t.sum/t.n),n:t.n}))
+      .sort((x,y)=>y.mean-x.mean).slice(0,2);
+    return {k,short:sk?sk.short:k,color:sk?sk.color:"#C7C8E0",median,
+      measured,share,sufficient,evidence:a.evidence,highlights,
+      trend:(a.recent||a.prev)?(a.recent-a.prev>=2?"↑":a.prev-a.recent>=2?"↓":"→"):null,
+      opportunity:!sufficient?(k==="CREATIVITATE"
+        ?"ofertă de clasă: timp creativ în lecție (Salon/Squishy/Studio)"
+        :"ofertă de clasă: ocazii de încurajare și semne noi, fără etichete")
+        :(median!=null&&median<45?"de încurajat blând, cu ocazii în clasă":"semne frumoase de păstrat")};
+  });
+  return {pupils:pool.length,rows};
+}
 function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teacherName}){
   const h=React.createElement;
   const pool=React.useMemo(()=>(students||[]).filter(st=>cls&&st.classId===cls.id),[students,cls&&cls.id]);
   const brain=React.useMemo(()=>flClassBrainPriority(pool),[pool]);
+  const socialAgg=React.useMemo(()=>flClassSocialAggregate(pool),[pool]);
+  const [mode,setMode]=React.useState("teach"); // teach | social, zoom preserved
   const risk=React.useMemo(()=>flClassAtRisk(pool),[pool]);
   const [sel,setSel]=React.useState(null);
   const [modal,setModal]=React.useState(null); // {recipients:[riskRows]}
@@ -31585,8 +31645,38 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
   const [busy,setBusy]=React.useState(false);
   const [result,setResult]=React.useState(null);
   const canvasRef=React.useRef(null);
-  const rotRef=React.useRef({x:-0.35,y:0.6,drag:false,lx:0,ly:0,moved:0,visible:true,nodesProj:[]});
+  const rotRef=React.useRef({x:-0.35,y:0.6,drag:false,lx:0,ly:0,moved:0,visible:true,
+    scale:1,tScale:1,panX:0,panY:0,tPanX:0,tPanY:0,nodesProj:[]});
+  const ptrRef=React.useRef({map:new Map(),pinch:null,downAt:0,moved:0,pan:false,lastTap:0});
+  const [zoomPct,setZoomPct]=React.useState(100);
+  const [showLabels,setShowLabels]=React.useState(()=>{try{return localStorage.getItem("fl-brain-labels")!=="0"}catch(e){return true}});
   const heatOf={};brain.rows.forEach(r=>heatOf[r.k]=r);
+  const socOf={};socialAgg.rows.forEach(r=>socOf[r.k]=r);
+  // v1045 zoom: reuse main-brain helpers flBrainZoomClamp/flBrainZoomToward.
+  const applyZoom=(cx,cy,newScale)=>{
+    const cv=canvasRef.current;if(!cv)return;
+    const R=rotRef.current;
+    const v=flBrainZoomToward({scale:R.tScale,panX:R.tPanX,panY:R.tPanY},
+      cx,cy,cv.width,cv.height,newScale);
+    R.tScale=v.scale;R.tPanX=v.panX;R.tPanY=v.panY;
+    setZoomPct(Math.round(v.scale*100));
+  };
+  const resetView=()=>{
+    const R=rotRef.current;
+    R.x=-0.35;R.y=0.6;R.tScale=1;R.tPanX=0;R.tPanY=0;setZoomPct(100);
+  };
+  React.useEffect(()=>{
+    const cv=canvasRef.current;if(!cv)return;
+    const onWheel=e=>{
+      e.preventDefault();
+      const rect=cv.getBoundingClientRect();
+      const cx=(e.clientX-rect.left)*cv.width/Math.max(1,rect.width);
+      const cy=(e.clientY-rect.top)*cv.height/Math.max(1,rect.height);
+      applyZoom(cx,cy,rotRef.current.tScale*Math.exp(-e.deltaY*0.0016));
+    };
+    cv.addEventListener("wheel",onWheel,{passive:false});
+    return()=>cv.removeEventListener("wheel",onWheel);
+  },[]);
   React.useEffect(()=>{
     const cv=canvasRef.current;if(!cv)return;
     const ctx=cv.getContext("2d");let raf=0,alive=true;
@@ -31596,13 +31686,17 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
     const pts=[];let seed=7;
     const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
     const ling=FL_BRAIN_SKILLS.filter(s=>s.family==="ling");
+    const socSkills=FL_BRAIN_SKILLS.filter(s=>FL_CLASS_SOCIAL_KEYS.includes(s.k));
     const nodes=[];ling.forEach(s=>s.nodes.forEach(n=>nodes.push({k:s.k,c:n})));
     const surf=nodes.filter(nd=>nd.c[4]!=="D");
+    const socNodes=[];socSkills.forEach(s=>s.nodes.forEach(n=>socNodes.push({k:s.k,c:n})));
+    const socSurf=socNodes.filter(nd=>nd.c[4]!=="D");
+    const nearest=(list,x,y,z)=>{let best=null,bm=0;
+      list.forEach(nd=>{const d=Math.sqrt((x-nd.c[0])**2+(y-nd.c[1])**2+(z-nd.c[2])**2);
+        const m=1-d/nd.c[3];if(m>bm){bm=m;best=nd.k}});return best};
     const addPt=(x,y,z)=>{
-      let best=null,bm=0;
-      surf.forEach(nd=>{const d=Math.sqrt((x-nd.c[0])**2+(y-nd.c[1])**2+(z-nd.c[2])**2);
-        const m=1-d/nd.c[3];if(m>bm){bm=m;best=nd.k}});
-      pts.push({x,y,z,k:best,r:1.5+rnd()*2.1});
+      pts.push({x,y,z,k:nearest(surf,x,y,z),ks:nearest(socSurf,x,y,z),
+        r:1.5+rnd()*2.1,hash:rnd()});
     };
     for(let i=0;i<4200;i++){
       const side=i%2?1:-1,u=rnd()*2-1,th=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);
@@ -31621,59 +31715,142 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
       const R=rotRef.current;
       if(!R.visible)return; // pause offscreen
       if(!R.drag)R.y+=0.004;
+      R.scale+=(R.tScale-R.scale)*0.22;
+      R.panX+=(R.tPanX-R.panX)*0.22;
+      R.panY+=(R.tPanY-R.panY)*0.22;
       const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
       const cx=Math.cos(R.x),sx=Math.sin(R.x),cy=Math.cos(R.y),sy=Math.sin(R.y);
       const S=Math.min(W,H)*0.45;
       const project=(x,y,z)=>{
         let px=x*cy+z*sy,pz=-x*sy+z*cy,py=y*cx-pz*sx;pz=y*sx+pz*cx;
         const persp=4/(4-pz);
-        return{x:W/2+px*S*persp,y:H/2-(py+0.1)*S*persp,z:pz,persp};
+        return{x:W/2+R.panX+px*S*persp*R.scale,
+          y:H/2+R.panY-(py+0.1)*S*persp*R.scale,z:pz,persp};
       };
-      R.nodesProj=ling.map(s=>{
+      R.nodesProj=(mode==="social"?socSkills:ling).map(s=>{
         const n=s.nodes[0],q=project(n[0],n[1],n[2]);
-        return{k:s.k,short:s.short,x:q.x,y:q.y,z:q.z,r:n[3]*S*q.persp};
+        return{k:s.k,short:s.short,x:q.x,y:q.y,z:q.z,r:n[3]*S*R.scale*q.persp};
       });
       pts.map(p=>{const q=project(p.x,p.y,p.z);
-        return{x:q.x,y:q.y,z:q.z,r:p.r*S/215*q.persp,k:p.k}})
+        return{x:q.x,y:q.y,z:q.z,r:p.r*S/215*q.persp*Math.sqrt(R.scale),
+          k:mode==="social"?p.ks:p.k,hash:p.hash}})
         .sort((a,b)=>a.z-b.z).forEach(p=>{
           let alpha=0.35+0.65*((p.z+1.2)/2.4);
           if(sel&&sel!==p.k)alpha*=0.22;
           ctx.globalAlpha=alpha;
           if(!p.k)ctx.fillStyle="#3A3654";
-          else{
+          else if(mode==="social"){
+            // own colour, fill share = class median; insufficient = faint outline tone
+            const row=socOf[p.k];
+            const col=(flBrainSkill(p.k)||{}).color||"#3A3654";
+            if(row&&row.sufficient&&p.hash*100<row.median)ctx.fillStyle=col;
+            else if(row&&row.sufficient)ctx.fillStyle="#3A3654";
+            else{ctx.globalAlpha=alpha*0.4;ctx.fillStyle=col}
+          }else{
             const row=heatOf[p.k];
             ctx.fillStyle=row&&row.heat!=="skill"?FL_CLASS_HEAT[row.heat].color:
               (flBrainSkill(p.k)||{}).color||"#3A3654";
           }
           ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0.7,p.r),0,7);ctx.fill();
         });
-      // floating labels, depth-faded
+      // floating labels, depth-faded; zoom>=160% reveals detail line
       ctx.globalAlpha=1;ctx.textAlign="center";
-      R.nodesProj.slice().sort((a,b)=>a.y-b.y).forEach((nd,i,arr)=>{
-        if(i&&nd.y-arr[i-1].y<15)nd.y=arr[i-1].y+15;
-        const row=heatOf[nd.k];
-        const col=row&&row.heat!=="skill"?FL_CLASS_HEAT[row.heat].color:
+      const detail=R.scale>=1.6;
+      if(showLabels)R.nodesProj.slice().sort((a,b)=>a.y-b.y).forEach((nd,i,arr)=>{
+        const gap=detail?30:15;
+        if(i&&nd.y-arr[i-1].y<gap)nd.y=arr[i-1].y+gap;
+        const row=mode==="social"?socOf[nd.k]:heatOf[nd.k];
+        const col=mode==="social"?(flBrainSkill(nd.k)||{}).color:
+          row&&row.heat!=="skill"?FL_CLASS_HEAT[row.heat].color:
           (flBrainSkill(nd.k)||{}).color;
         ctx.font=(sel===nd.k?"800 15px":"700 12.5px")+" Inter, sans-serif";
         ctx.globalAlpha=(sel&&sel!==nd.k?0.35:0.55+0.45*Math.max(0,Math.min(1,(nd.z+1.2)/2.4)));
         ctx.lineWidth=3.5;ctx.strokeStyle="rgba(10,8,24,0.9)";
-        const label=nd.short+(row&&row.active?" · "+row.priority:"");
+        const label=mode==="social"
+          ?nd.short+(row&&row.sufficient?" · "+row.median:" · semne puține")
+          :nd.short+(row&&row.active?" · "+row.priority:"");
         ctx.strokeText(label,nd.x,nd.y-10);ctx.fillStyle=col;ctx.fillText(label,nd.x,nd.y-10);
+        // skill identity survives heat: dot + underline in aptitude colour
+        const skillCol=(flBrainSkill(nd.k)||{}).color||col;
+        const lw=ctx.measureText(label).width;
+        ctx.globalAlpha=Math.min(1,ctx.globalAlpha+0.25);
+        ctx.fillStyle=skillCol;ctx.beginPath();
+        ctx.arc(nd.x-lw/2-9,nd.y-14,3.4,0,7);ctx.fill();
+        ctx.strokeStyle=skillCol;ctx.lineWidth=2;ctx.beginPath();
+        ctx.moveTo(nd.x-lw/2,nd.y-5);ctx.lineTo(nd.x+lw/2,nd.y-5);ctx.stroke();
+        if(detail){
+          ctx.font="700 10.5px Inter, sans-serif";
+          const dl=mode==="social"
+            ?(row&&row.sufficient
+              ?"mediană "+row.median+" · "+row.measured+" din "+socialAgg.pupils+
+                " elevi măsurați"+(row.trend?" · "+row.trend:"")
+              :"semne puține · "+(row?row.measured:0)+" din "+socialAgg.pupils+" elevi măsurați")
+            :flClassBrainDetailLine(row,brain.pupils);
+          ctx.strokeText(dl,nd.x,nd.y+4);ctx.fillStyle="#E8E6F5";ctx.fillText(dl,nd.x,nd.y+4);
+        }
       });
       ctx.globalAlpha=1;
     };
     draw();
     return()=>{alive=false;cancelAnimationFrame(raf);if(io)io.disconnect()};
-  },[brain,sel]);
-  const onPointerDown=e=>{const R=rotRef.current;R.drag=true;R.moved=0;R.lx=e.clientX;R.ly=e.clientY;
-    try{e.currentTarget.setPointerCapture(e.pointerId)}catch(err){}};
-  const onPointerMove=e=>{const R=rotRef.current;if(!R.drag)return;
-    const dx=e.clientX-R.lx,dy=e.clientY-R.ly;R.moved+=Math.abs(dx)+Math.abs(dy);
-    R.y+=dx*0.008;R.x=Math.max(-1.2,Math.min(1.2,R.x+dy*0.008));R.lx=e.clientX;R.ly=e.clientY};
+  },[brain,socialAgg,sel,showLabels,mode]);
+  // v1045 pointer logic mirrors main brain: pinch zoom, shift/right pan,
+  // drag rotate, click-vs-drag/pinch guard so zoom never lists pupils.
+  const onPointerDown=e=>{
+    const R=rotRef.current,P=ptrRef.current;
+    try{e.currentTarget.setPointerCapture(e.pointerId)}catch(err){}
+    P.map.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(P.map.size===2){
+      const pts2=[...P.map.values()];
+      P.pinch={d:Math.hypot(pts2[0].x-pts2[1].x,pts2[0].y-pts2[1].y),
+        mx:(pts2[0].x+pts2[1].x)/2,my:(pts2[0].y+pts2[1].y)/2,scale:R.tScale};
+      R.drag=false;
+    }else{
+      R.drag=true;R.lx=e.clientX;R.ly=e.clientY;
+      P.downAt=Date.now();P.moved=0;P.pan=!!e.shiftKey||e.button===2;
+    }
+  };
+  const onPointerMove=e=>{
+    const cv=canvasRef.current,R=rotRef.current,P=ptrRef.current;
+    if(!cv)return;
+    const rect=cv.getBoundingClientRect();
+    const toCanvas=(cx,cy)=>[(cx-rect.left)*cv.width/Math.max(1,rect.width),
+      (cy-rect.top)*cv.height/Math.max(1,rect.height)];
+    if(P.map.has(e.pointerId))P.map.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(P.pinch&&P.map.size>=2){
+      const pts2=[...P.map.values()];
+      const d=Math.hypot(pts2[0].x-pts2[1].x,pts2[0].y-pts2[1].y);
+      const mx=(pts2[0].x+pts2[1].x)/2,my=(pts2[0].y+pts2[1].y)/2;
+      const [ccx,ccy]=toCanvas(mx,my);
+      if(P.pinch.d>0)applyZoom(ccx,ccy,P.pinch.scale*d/P.pinch.d);
+      const k=cv.width/Math.max(1,rect.width);
+      R.tPanX+=(mx-P.pinch.mx)*k;R.tPanY+=(my-P.pinch.my)*k;
+      P.pinch.mx=mx;P.pinch.my=my;P.moved=99;
+      return;
+    }
+    if(!R.drag)return;
+    const dx=e.clientX-R.lx,dy=e.clientY-R.ly;
+    P.moved+=Math.abs(dx)+Math.abs(dy);
+    if(P.pan){
+      const k=cv.width/Math.max(1,rect.width);
+      R.tPanX+=dx*k;R.tPanY+=dy*k;
+    }else{
+      R.y+=dx*0.008;R.x=Math.max(-1.2,Math.min(1.2,R.x+dy*0.008));
+    }
+    R.lx=e.clientX;R.ly=e.clientY;
+  };
   const onPointerUp=e=>{
-    const R=rotRef.current;R.drag=false;
-    if(R.moved>6)return; // was a rotate, not a tap
-    const cv=canvasRef.current,rect=cv.getBoundingClientRect();
+    const cv=canvasRef.current,R=rotRef.current,P=ptrRef.current;
+    const wasPinch=!!P.pinch;
+    P.map.delete(e.pointerId);
+    if(P.map.size<2)P.pinch=null;
+    const wasDrag=R.drag;R.drag=false;
+    // click guard: pinch, drag, pan or long press never selects a zone
+    if(wasPinch||!wasDrag||P.pan||P.moved>7||Date.now()-P.downAt>450)return;
+    const now=Date.now();
+    if(now-P.lastTap<350){P.lastTap=0;resetView();return}
+    P.lastTap=now;
+    const rect=cv.getBoundingClientRect();
     const x=(e.clientX-rect.left)*cv.width/Math.max(1,rect.width);
     const y=(e.clientY-rect.top)*cv.height/Math.max(1,rect.height);
     let best=null,bd=1e9;
@@ -31681,6 +31858,8 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
       if(d<Math.max(42,nd.r)&&d<bd){bd=d;best=nd.k}});
     setSel(prev=>best&&prev!==best?best:null);
   };
+  const onPointerCancel=e=>{ptrRef.current.map.delete(e.pointerId);
+    ptrRef.current.pinch=null;rotRef.current.drag=false};
   const openModal=recipients=>{
     const eligible=recipients.filter(r=>!flAlertCooldown(r.student).cooling);
     const first=eligible[0]||recipients[0];
@@ -31718,21 +31897,74 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
   return h("div",{"data-fl":"class-brain-alerts",style:card},
     h("div",{style:{fontSize:16,fontWeight:900,color:"#fff",marginBottom:4}},
       "🧠 Creierul clasei ",cls.name," — ce lucrăm acum"),
-    h("div",{style:{fontSize:12.5,color:"#A5A2C0",marginBottom:10,lineHeight:1.5}},
-      "Căldura arată prioritatea de predare din statistici (lacune deschise, câți elevi sunt afectați, cât de slabă e stăpânirea, cât de vechi sunt lacunele): ",
-      h("b",{style:{color:"#EF4444"}},"roșu = de lucrat acum"),", ",
-      h("b",{style:{color:"#F97316"}},"portocaliu = curând"),", ",
-      h("b",{style:{color:"#EAB308"}},"galben = de urmărit"),
-      "; culoarea aptitudinii = fără prioritate. Nu e o măsurătoare a creierului și nu e o etichetă pentru elevi. Apasă o zonă ca să vezi elevii cu lacune acolo."),
+    h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}},
+      h("button",{"data-fl":"class-brain-mode-teach",onClick:()=>{setMode("teach");setSel(null)},
+        style:{...btn,background:mode==="teach"?"rgba(139,92,246,.35)":"rgba(139,92,246,.08)"}},
+        "🎯 Priorități de predare"),
+      h("button",{"data-fl":"class-brain-mode-social",onClick:()=>{setMode("social");setSel(null)},
+        style:{...btn,background:mode==="social"?"rgba(139,92,246,.35)":"rgba(139,92,246,.08)"}},
+        "💛 Social, încredere & creativitate")),
+    mode==="teach"
+      ?h("div",{style:{fontSize:12.5,color:"#A5A2C0",marginBottom:10,lineHeight:1.5}},
+        "Căldura arată prioritatea de predare din statistici (lacune deschise, câți elevi sunt afectați, cât de slabă e stăpânirea, cât de vechi sunt lacunele): ",
+        h("b",{style:{color:"#EF4444"}},"roșu ≥55 = de lucrat acum"),", ",
+        h("b",{style:{color:"#FF7A1A"}},"portocaliu 38–54 = curând"),", ",
+        h("b",{style:{color:"#FDE68A"}},"galben 22–37 = de urmărit"),
+        "; culoarea aptitudinii <22 = fără prioritate. Punctul colorat de lângă etichetă păstrează culoarea aptitudinii. Nu e o măsurătoare a creierului și nu e o etichetă pentru elevi. Apasă o zonă ca să vezi elevii cu lacune acolo.")
+      :h("div",{style:{fontSize:12.5,color:"#A5A2C0",marginBottom:10,lineHeight:1.5}},
+        "Empatie, cooperare, reglare, bunătate, încredere, siguranță și creativitate — mediana clasei dintre elevii măsurați, în culorile lor; umplerea = mediana, conturul pal = semne puține (sub 3 elevi măsurați sau sub 30%). ",
+        "Nu e o trăsătură a clasei și nu e clasament: fără nume, fără roșu de deficit. Culoarea = domeniul, nu emisfera. Apasă o zonă pentru detaliul agregat."),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap"}},
-      h("canvas",{ref:canvasRef,width:520,height:380,
-        onPointerDown,onPointerMove,onPointerUp,
-        style:{width:"min(520px,100%)",height:"auto",borderRadius:12,
-          background:"#0F0C1C",touchAction:"none",cursor:"grab",flex:"1 1 340px"}}),
+      h("div",{style:{flex:"1 1 340px",minWidth:280}},
+        h("canvas",{ref:canvasRef,width:520,height:380,"data-fl":"class-brain-canvas",
+          onPointerDown,onPointerMove,onPointerUp,onPointerCancel,
+          onContextMenu:e=>e.preventDefault(),onDoubleClick:()=>resetView(),
+          style:{width:"100%",height:"auto",borderRadius:12,display:"block",
+            background:"#0F0C1C",touchAction:"none",cursor:"grab"}}),
+        h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginTop:8,alignItems:"center"}},
+          h("button",{"data-fl":"class-brain-labels-toggle",
+            onClick:()=>{const v=!showLabels;setShowLabels(v);
+              try{localStorage.setItem("fl-brain-labels",v?"1":"0")}catch(e){}},
+            style:{background:showLabels?"#2E2850":"#17122A",color:"#E8E6F5",
+              border:"1px solid "+(showLabels?"#A78BFA":"#2E2850"),borderRadius:10,
+              padding:"6px 10px",fontWeight:800,cursor:"pointer",fontSize:12.5}},
+            "🏷️ Etichete "+(showLabels?"pornite":"oprite")),
+          h("button",{"data-fl":"class-brain-zoom-out","aria-label":"Micșorează",
+            onClick:()=>{const cv=canvasRef.current;
+              if(cv)applyZoom(cv.width/2,cv.height/2,rotRef.current.tScale/1.3)},
+            style:{background:"#17122A",color:"#E8E6F5",border:"1px solid #2E2850",
+              borderRadius:10,padding:"6px 11px",fontWeight:900,cursor:"pointer",fontSize:14}},"−"),
+          h("span",{"data-fl":"class-brain-zoom-pct",
+            style:{fontSize:12.5,fontWeight:800,color:"#A5A2C0",minWidth:44,textAlign:"center"}},
+            zoomPct+"%"),
+          h("button",{"data-fl":"class-brain-zoom-in","aria-label":"Mărește",
+            onClick:()=>{const cv=canvasRef.current;
+              if(cv)applyZoom(cv.width/2,cv.height/2,rotRef.current.tScale*1.3)},
+            style:{background:"#17122A",color:"#E8E6F5",border:"1px solid #2E2850",
+              borderRadius:10,padding:"6px 11px",fontWeight:900,cursor:"pointer",fontSize:14}},"＋"),
+          h("button",{"data-fl":"class-brain-zoom-reset",onClick:()=>resetView(),
+            style:{background:"#17122A",color:"#C7C8E0",border:"1px solid #2E2850",
+              borderRadius:10,padding:"6px 10px",fontWeight:700,cursor:"pointer",fontSize:12.5}},
+            "⟲ Resetează vederea")),
+        h("div",{style:{fontSize:11.5,color:"#8A86A8",marginTop:7,lineHeight:1.5}},
+          "Zoom: rotiță de mouse sau pinch cu două degete · trage = rotește · Shift+trage = mută vederea · apasă o zonă = elevii cu lacune acolo · dublu-click / dublă atingere = resetare.")),
       h("div",{style:{flex:"1 1 280px",minWidth:260}},
         h("div",{style:{fontSize:12,fontWeight:900,letterSpacing:.4,color:"#F5C542",marginBottom:8}},
-          "PRIORITĂȚI ACUM"),
-        brain.top.length?brain.top.map((r,i)=>h("div",{key:r.k,
+          mode==="social"?"SEMNE RECENTE ALE CLASEI":"PRIORITĂȚI ACUM"),
+        mode==="social"?socialAgg.rows.map(r=>h("div",{key:r.k,
+          style:{border:"1px solid #2E2850",borderRadius:10,padding:"8px 10px",marginBottom:8,
+            background:sel===r.k?"rgba(139,92,246,.12)":"#0F0C1C"}},
+          h("button",{onClick:()=>setSel(sel===r.k?null:r.k),
+            style:{background:"none",border:"none",color:"#fff",fontSize:13.5,
+              fontWeight:800,cursor:"pointer",padding:0,textAlign:"left"}},
+            h("span",{style:{color:r.color}},"● "+r.short),
+            r.sufficient?" · mediană "+r.median+(r.trend?" "+r.trend:""):" · semne puține"),
+          h("div",{style:{fontSize:12,color:"#A5A2C0",marginTop:3,lineHeight:1.5}},
+            r.measured+" din "+socialAgg.pupils+" elevi cu semne suficiente",
+            r.highlights.length?h("div",null,"Sub-semne agregate: "+
+              r.highlights.map(x=>x.label+" "+x.mean).join(" · ")):null,
+            h("div",null,r.opportunity))))
+        :brain.top.length?brain.top.map((r,i)=>h("div",{key:r.k,
           style:{border:"1px solid #2E2850",borderRadius:10,padding:"8px 10px",marginBottom:8,
             background:sel===r.k?"rgba(139,92,246,.12)":"#0F0C1C"}},
           h("button",{onClick:()=>setSel(sel===r.k?null:r.k),
@@ -31750,7 +31982,16 @@ function FlClassBrainAlerts({students,cls,onStudent,onTests,updateStudents,teach
             " · ",h("button",{style:{...btn,padding:"2px 9px",fontSize:11},
               onClick:onTests},"Gestionează teste"))))
         :h("div",{style:{fontSize:13,color:"#4ADE80"}},"✓ Nicio lacună deschisă în clasa aceasta."),
-        selRow&&h("div",{style:{marginTop:6}},
+        mode==="social"&&sel&&socOf[sel]&&h("div",{style:{marginTop:6,fontSize:12.5,
+          color:"#C7C8E0",lineHeight:1.6}},
+          h("b",{style:{color:socOf[sel].color}},socOf[sel].short),": ",
+          socOf[sel].sufficient
+            ?"mediană "+socOf[sel].median+" din "+socOf[sel].measured+
+              " elevi măsurați (din "+socialAgg.pupils+")"
+            :"semne puține — "+socOf[sel].measured+" din "+socialAgg.pupils+
+              " elevi măsurați; încă adunăm semne",
+          h("div",null,socOf[sel].opportunity)),
+        mode==="teach"&&selRow&&h("div",{style:{marginTop:6}},
           h("div",{style:{fontSize:12,fontWeight:900,color:"#C4B5FD",marginBottom:6}},
             "ELEVI CU LACUNE LA ",selRow.short.toUpperCase()),
           selRow.pupils.length?selRow.pupils.map(p=>h("div",{key:p.id,
@@ -32790,7 +33031,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.017";
+const APP_VERSION="v3.018";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

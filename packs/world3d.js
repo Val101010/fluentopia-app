@@ -10,7 +10,7 @@
     ["stories", "📖 Povești și pagini"], ["worlds", "🌍 Lumi și conținut"],
     ["voices", "🎙️ Voci"], ["aura", "🛋️ Obiecte și oglinda Aura"],
     ["market", "🏪 Standuri Pupils Market"], ["bridge", "🔗 Podul elevului"],
-    ["verify", "✅ Verificare și porți"], ["settings", "⚙️ Setări"]
+    ["verify", "✅ Verificare și porți"], ["data", "📊 Date, lacune și verificare"], ["settings", "⚙️ Setări"]
   ];
   /* Diferențiere programată (28 dec seara, cererea Mr Vale): jocul știe ce
      povești arată jucătorului după nivelul lui. Nivel CEFRA = măsurare
@@ -219,6 +219,126 @@
   var inp = { width: "100%", padding: "8px 10px", borderRadius: 9, border: "1px solid #3B3663",
     background: "#120F24", color: "#fff", fontSize: 13, boxSizing: "border-box" };
 
+
+  /* 📊 Date, lacune și verificare (29 dec 2026, cererea Mr Vale).
+     Contract joc -> pending: gap_open / gap_resolved / score_submit,
+     fiecare cu id determinist, code (doar elev conectat cu consimțământ),
+     word/skill/world, evidence {attempts,correct,method}, at.
+     Families liber: NIMIC individual spre profesor fără cont+consimțământ
+     părinte; doar agregate anonime cu prag k>=5 (suprimare sub prag).
+     Lacuna închisă de sistem = propunere; profesorul verifică (double
+     proof: dovada jocului + verdict profesor) înainte să conteze. */
+  var PENDING = "fluentopia-world3d-pending";
+  var AGGREGATES = "fluentopia-world3d-aggregates";
+  var DATA_TYPES = ["gap_open", "gap_resolved", "score_submit"];
+  var K_MIN = 5;
+  function dataSummary(records) {
+    var out = { gapsOpen: 0, gapsResolved: 0, awaitingVerify: 0, verified: 0,
+      rejected: 0, scores: 0, byWord: {}, byPlayer: {}, crossCheck: [] };
+    (records || []).forEach(function (r) {
+      if (!r || DATA_TYPES.indexOf(r.type) < 0) return;
+      var w = String(r.word || r.skill || "—").slice(0, 40);
+      var pl = String(r.gameName || "jucător conectat").slice(0, 40);
+      out.byWord[w] = out.byWord[w] || { open: 0, resolved: 0 };
+      out.byPlayer[pl] = out.byPlayer[pl] || { open: 0, resolved: 0, scores: 0 };
+      if (r.type === "gap_open") { out.gapsOpen++; out.byWord[w].open++; out.byPlayer[pl].open++; }
+      if (r.type === "gap_resolved") {
+        out.gapsResolved++; out.byWord[w].resolved++; out.byPlayer[pl].resolved++;
+        if (r.status === "verified") out.verified++;
+        else if (r.status === "rejected") out.rejected++;
+        else { out.awaitingVerify++; out.crossCheck.push(r); }
+      }
+      if (r.type === "score_submit") { out.scores++; out.byPlayer[pl].scores++;
+        if (r.status !== "verified" && r.status !== "rejected") out.crossCheck.push(r); }
+    });
+    return out;
+  }
+  function aggregateSafe(n) { return (typeof n === "number" && n >= K_MIN) ? n : null; }
+  function FlDataSection() {
+    var _r = React.useState(null), records = _r[0], setRecords = _r[1];
+    var _a = React.useState(null), agg = _a[0], setAgg = _a[1];
+    var _m = React.useState(""), note = _m[0], setNote = _m[1];
+    function load() {
+      var db = (typeof getDb === "function") ? getDb() : null;
+      if (!db) { setRecords([]); setNote("Firestore indisponibil."); return; }
+      db.collection(PENDING).get().then(function (snap) {
+        var list = []; snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
+        setRecords(list); setNote(list.length + " înregistrări citite din coada jocului.");
+      }).catch(function (e) { setRecords([]); setNote("Citire eșuată: " + (e && e.message || e)); });
+      db.collection(AGGREGATES).doc("totals").get().then(function (snap) {
+        setAgg(snap.exists ? snap.data() : {});
+      }).catch(function () { setAgg({}); });
+    }
+    React.useEffect(load, []);
+    function verdict(r, v) {
+      var db = (typeof getDb === "function") ? getDb() : null;
+      if (!db || !r.docId) return;
+      db.collection(PENDING).doc(r.docId).update({ status: v,
+        verifiedAt: new Date().toISOString(), verifiedBy: "teacher" })
+        .then(load).catch(function (e) { setNote("Verdict nesalvat: " + (e && e.message || e)); });
+    }
+    var sum = dataSummary(records || []);
+    var card = { background: "#171331", border: "1px solid #2E2850", borderRadius: 12, padding: 14, marginBottom: 12 };
+    function stat(label, val) {
+      return h("div", { style: { minWidth: 120 } },
+        h("div", { style: { fontSize: 22, fontWeight: 900, color: "#FDE68A" } }, String(val)),
+        h("div", { style: { fontSize: 11.5, color: "#A5A0C8" } }, label));
+    }
+    var dl = agg ? aggregateSafe(agg.downloads) : null;
+    var plays = agg ? aggregateSafe(agg.plays) : null;
+    return h("div", { style: { maxWidth: 1100, margin: "0 auto" }, "data-fl": "world3d-data" },
+      h("div", { style: card },
+        h("h3", { style: { margin: "0 0 8px" } }, "📊 Date din joc — lacune, rezolvări, scoruri"),
+        h("p", { style: { fontSize: 12.5, color: "#A5A0C8", lineHeight: 1.55 } },
+          "Doar elevii conectați cu cod și consimțământ apar nominal (nume de joc). " +
+          "Jucătorii Families liberi NU trimit date individuale profesorului fără cont și " +
+          "consimțământ de părinte — de la ei vin doar agregate anonime, afișate numai " +
+          "peste pragul de " + K_MIN + " (sub prag: suprimat, ca nimeni să nu fie identificabil)."),
+        h("div", { style: { display: "flex", gap: 18, flexWrap: "wrap", marginTop: 10 } },
+          stat("lacune colectate", sum.gapsOpen), stat("închise de sistem", sum.gapsResolved),
+          stat("așteaptă verificarea ta", sum.awaitingVerify), stat("verificate ✓", sum.verified),
+          stat("respinse", sum.rejected), stat("scoruri trimise", sum.scores),
+          stat("descărcări (agregat)", dl === null ? "—" : dl),
+          stat("jocuri jucate (agregat)", plays === null ? "—" : plays)),
+        note && h("p", { style: { fontSize: 12, color: "#F5C542" } }, note),
+        h("button", { style: btn, onClick: load }, "🔎 Reîncarcă datele")),
+      h("div", { style: card },
+        h("h3", { style: { margin: "0 0 8px" } }, "✅ Cross-check / double proof — verifici tu"),
+        h("p", { style: { fontSize: 12.5, color: "#A5A0C8" } },
+          "Sistemul propune închiderea lacunei cu dovadă (încercări/reușite/metodă); " +
+          "contează ca închisă numai după verdictul tău. La fel scorurile de teste/jocuri."),
+        sum.crossCheck.length === 0
+          ? h("p", { style: { fontSize: 12.5 } }, records === null ? "Se încarcă…" : "Nimic de verificat acum.")
+          : sum.crossCheck.map(function (r) {
+              var ev = r.evidence || {};
+              return h("div", { key: r.docId || r.id, style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 } },
+                h("span", { style: { fontSize: 12.5 } },
+                  (r.type === "score_submit" ? "🏆 " : "🌉 ") + (r.gameName || "jucător") + " · " +
+                  (r.word || r.skill || r.label || "") + " · " + (r.world || "") +
+                  " · încercări " + (ev.attempts != null ? ev.attempts : "—") +
+                  ", reușite " + (ev.correct != null ? ev.correct : "—") +
+                  (r.score != null ? " · scor " + r.score : "") + " · " + String(r.at || "").slice(0, 16)),
+                h("button", { style: Object.assign({}, btn, { background: "#14532D" }),
+                  onClick: function () { verdict(r, "verified"); } }, "✓ Confirm închisă"),
+                h("button", { style: Object.assign({}, btn, { background: "#451A1A" }),
+                  onClick: function () { verdict(r, "rejected"); } }, "✕ Nu încă"));
+            })),
+      h("div", { style: card },
+        h("h3", { style: { margin: "0 0 8px" } }, "👤 Per jucător conectat / per cuvânt"),
+        Object.keys(sum.byPlayer).length === 0
+          ? h("p", { style: { fontSize: 12.5 } }, "Nicio lacună raportată încă din joc.")
+          : Object.keys(sum.byPlayer).map(function (pl) {
+              var v = sum.byPlayer[pl];
+              return h("div", { key: pl, style: { fontSize: 12.5, marginTop: 4 } },
+                pl + ": " + v.open + " lacune colectate · " + v.resolved + " rezolvate de sistem · " + v.scores + " scoruri");
+            }),
+        Object.keys(sum.byWord).map(function (w) {
+          var v = sum.byWord[w];
+          return h("div", { key: w, style: { fontSize: 12, color: "#A5A0C8", marginTop: 2 } },
+            "„" + w + "”: " + v.open + " deschise · " + v.resolved + " rezolvate");
+        })));
+  }
+
   function FlWorld3dPanel(props) {
     var _s = React.useState("stories"), section = _s[0], setSection = _s[1];
     var _l = React.useState(null), stories = _l[0], setStories = _l[1];
@@ -378,7 +498,7 @@
         })),
       err && h("div", { style: { maxWidth: 1100, margin: "8px auto", background: "#451A1A", padding: 10, borderRadius: 10 } }, err),
       msg && h("div", { style: { maxWidth: 1100, margin: "8px auto", background: "#14351F", padding: 10, borderRadius: 10 } }, msg),
-      section !== "stories"
+      section === "data" ? h(FlDataSection, null) : section !== "stories"
         ? h("div", { style: { maxWidth: 1100, margin: "20px auto", opacity: .85 } },
             "Treaptă următoare — secțiunea nu e construită încă în C1. Nimic de aici nu e funcțional deocamdată.")
         : h("div", { style: { maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "240px 1fr", gap: 16 } },
@@ -632,4 +752,6 @@
   window.FL_WORLD3D_CEFRA_LEVELS = CEFRA_LEVELS;
   window.FL_WORLD3D_STORY_SUITABLE = storySuitableForPlayer;
   window.FL_WORLD3D_RESOLVE_SLOTS_FOR_PLAYER = resolveSlotsForPlayer;
+  window.FL_WORLD3D_DATA_SUMMARY = dataSummary;
+  window.FL_WORLD3D_AGGREGATE_SAFE = aggregateSafe;
 })();

@@ -498,7 +498,10 @@
         })),
       err && h("div", { style: { maxWidth: 1100, margin: "8px auto", background: "#451A1A", padding: 10, borderRadius: 10 } }, err),
       msg && h("div", { style: { maxWidth: 1100, margin: "8px auto", background: "#14351F", padding: 10, borderRadius: 10 } }, msg),
-      section === "data" ? h(FlDataSection, null) : section !== "stories"
+      section === "data" ? h(FlDataSection, null) : section === "bridge"
+        ? h("div", { style: { maxWidth: 1100, margin: "20px auto" } },
+            props.bulkNode || "Podul elevului: codurile se gestionează din consola profesorului.")
+        : section !== "stories"
         ? h("div", { style: { maxWidth: 1100, margin: "20px auto", opacity: .85 } },
             "Treaptă următoare — secțiunea nu e construită încă în C1. Nimic de aici nu e funcțional deocamdată.")
         : h("div", { style: { maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "240px 1fr", gap: 16 } },

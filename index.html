@@ -1406,7 +1406,7 @@ const FL_B2_PARENT_VIEW=true;
 const FL_PARENT_HIDDEN_KEYS=["confidenceSurvey","confidenceSurveyHist",
   "confidenceSurveySnooze","teacherAlert","showcaseMarks","showcaseOptIn",
   "world3dCode","world3dCodeAt","pauseNote","auraJournal","auraLevelLog",
-  "bursa","freeIndiv","ticketDeductions"];
+  "freeIndiv","ticketDeductions","pointsLog"];
 const FL_PARENT_HIDDEN_XM26_KEYS=["socialSurvey","socialSurveyHist",
   "socialSurveySnooze"];
 // Secrets never enter either projection (existing secret handling kept:
@@ -1436,6 +1436,7 @@ function flParentViewOf(st){
   if(o.xm26&&typeof o.xm26==="object"){
     FL_PARENT_HIDDEN_XM26_KEYS.forEach(k=>{delete o.xm26[k]});
   }
+  if(Array.isArray(o.gaps))o.gaps=o.gaps.map(g=>g&&({id:g.id,key:g.key,label:g.label,status:g.status,learnedAt:g.learnedAt}));
   if(Array.isArray(o.feedback))o.feedback=flB2FeedbackForParent(o.feedback);
   if(Array.isArray(o.freeLessons))
     o.freeLessons=flB2FreeLessonsForParent(o.freeLessons);
@@ -1454,6 +1455,7 @@ function flPrivateOf(st){
     });
     if(Object.keys(xm).length)o.xm26=xm;
   }
+  if(Array.isArray(st.gaps))o.gaps=flB2Clone(st.gaps);
   if(Array.isArray(st.feedback))o.feedback=flB2Clone(st.feedback);
   if(Array.isArray(st.freeLessons))o.freeLessons=flB2Clone(st.freeLessons);
   return o;
@@ -1495,7 +1497,7 @@ function flParentWritePatch(patch,server){
   const o=Object.assign({},patch||{});
   FL_PARENT_HIDDEN_KEYS.forEach(k=>{delete o[k]});
   FL_B2_SECRET_KEYS.forEach(k=>{delete o[k]});
-  delete o.feedback;delete o.freeLessons;
+  delete o.feedback;delete o.freeLessons;delete o.gaps;
   if(o.xm26&&typeof o.xm26==="object"){
     o.xm26=Object.assign({},o.xm26);
     FL_PARENT_HIDDEN_XM26_KEYS.forEach(k=>{
@@ -22977,6 +22979,35 @@ function flParentSynthesis(student, opts) {
   else home = `Citiți împreună cinci minute ceva în engleză, la alegerea lui ${first}, și întrebați-l care e cuvântul lui preferat din text.`;
   return { sentence, home, activeDays, progress, focus, continuousGrade: cg ? cg.grade : null };
 }
+
+// v1108: Mașina Timpului în contul părintelui (decizia Mr Vale 30 Dec):
+// scrisori/creații/amintiri ale copilului + înregistrări audio ale citirilor.
+// Doar copilul propriu (studentId == sid), doar citire.
+function FlParentTimeMachine({student,first}){
+  const h=React.createElement;const [mems,setMems]=React.useState(null);const [err,setErr]=React.useState(false);
+  const [audio,setAudio]=React.useState({});
+  React.useEffect(()=>{let off=false;(async()=>{try{const docs=await flMyMemLoad(student.id);if(!off)setMems(flMyMemories(docs,student.id))}catch(e){if(!off)setErr(true)}})();return()=>{off=true}},[student.id]);
+  const reads=(student.readings||[]).filter(r=>r&&r.audioPath).slice(0,20);
+  const card={background:"#141026",border:"1px solid #2A2446",borderRadius:16,padding:14,marginBottom:10};
+  const play=async(r)=>{if(audio[r.id])return;try{const u=await flReadingAudioUrl(r.audioPath);if(u)setAudio(a=>({...a,[r.id]:u}))}catch(e){}};
+  return h("div",{"data-fl":"par-time-machine"},
+    h("div",{style:{fontSize:13,color:"#A9A5C4",margin:"4px 2px 12px",lineHeight:1.55}},"Scrisorile, felicitările, dorințele și înregistrările lui "+first+" — păstrate aici, de la an la an."),
+    reads.length?h("div",{style:card},h("b",{style:{fontSize:14}},"🎧 Citiri înregistrate"),
+      reads.map(r=>h("div",{key:r.id,style:{marginTop:10,fontSize:13}},h("div",{style:{color:"#E8E6F5",fontWeight:700}},r.title||"Citire"),
+        audio[r.id]?h("audio",{controls:true,preload:"none",src:audio[r.id],style:{width:"100%",marginTop:6}})
+        :h("button",{onClick:()=>play(r),style:{marginTop:6,border:"none",background:"#2A2150",color:"#fff",fontWeight:800,fontSize:12.5,borderRadius:10,padding:"7px 11px",cursor:"pointer"}},"▶ Ascultă citirea")))):null,
+    err?h("div",{style:{...card,color:"#FCD34D",fontSize:13}},"Nu am putut deschide amintirile acum. Încercați din nou peste puțin timp."):null,
+    mems===null&&!err?h("div",{style:{fontSize:13,color:"#A9A5C4"}},"Se deschid amintirile…"):null,
+    (mems||[]).map(m=>h("div",{key:m.id,"data-fl":"par-tm-item",style:card},
+      h("div",{style:{fontSize:12.5,color:"#FDE68A",fontWeight:800,marginBottom:6}},(FL_MEM_KIND[m.kind]||m.kind||"Amintire")+" "+(m.y||"")),
+      m.text?h("div",{style:{fontSize:14,lineHeight:1.55,whiteSpace:"pre-wrap",color:"#F1EEFF"}},"„"+m.text+"”"):null,
+      m.wish?h("div",{style:{fontSize:13,color:"#C7D2FE",marginTop:4}},"💌 "+m.wish):null,
+      m.summary?h("div",{style:{fontSize:13,color:"#FDE68A",marginTop:4}},"🎁 "+m.summary):null,
+      m.letter?h("div",{style:{fontSize:13.5,lineHeight:1.55,whiteSpace:"pre-wrap",color:"#FEF3C7",marginTop:6}},"🧚 "+m.letter):null,
+      m.resolution?h("div",{style:{fontSize:13,color:"#BAE6FD",marginTop:4}},"🎆 Rezoluția de Anul Nou: „"+m.resolution+"”"):null,
+      m.at?h("div",{style:{fontSize:11,color:"#8A86A8",marginTop:6}},new Date(m.at).toLocaleString("ro-RO",{day:"numeric",month:"long",year:"numeric"})):null)),
+    mems!==null&&!mems.length&&!reads.length&&!err?h("div",{style:{...card,fontSize:13.5,color:"#A9A5C4",lineHeight:1.55}},"Mașina Timpului e goală deocamdată. Amintirile apar aici după scrisori, felicitări și citiri înregistrate."):null);
+}
 function FlParentHome({ student, classes, tests, badgeCount, remind, indiv, letter, time, install, gdpr, access, onExcuse, remindList, onGo, hw, ann, onDigConsent }) {
   const h = React.createElement; const first = flFirstName(student.name) || student.name;
   const cls = (classes || []).find((c) => c.id === student.classId) || null;
@@ -23013,7 +23044,7 @@ function FlParentHome({ student, classes, tests, badgeCount, remind, indiv, lett
   const todo = (remindList || []).filter((r) => prefs[r.type]).map((r, i) => ({ k: "r" + i, ic: (String(r.title).match(/^\S+/) || [""])[0], t: String(r.title).replace(/^\S+\s*/, ""), b: r.body, btn: r.type === "absence" ? flT("parent.sendNote") : r.type === "homework" ? flT("parent.seeHomework") : r.type === "cards" ? flT("parent.see") : flT("parent.open"), go: () => (r.type === "absence" && onExcuse ? onExcuse() : onGo && onGo(r.tab)) }));
   if (student.hwWarn && Date.now() - Date.parse(student.hwWarn.date) < 7 * 864e5) todo.push({ k: "hw", ic: "⚠️", t: `Tema „${student.hwWarn.title}” nu a fost făcută`, b: "Avertisment, fără puncte. La următoarea temă nefăcută din modul primește cartonaș galben (50 de puncte)." });
   const btnS = (gold) => ({ border: "none", borderRadius: 10, padding: "8px 11px", fontWeight: 900, fontSize: 12.5, cursor: "pointer", whiteSpace: "nowrap", background: gold ? "#F5C542" : "#221D3A", color: gold ? "#1B1530" : "#E5E7EB", flex: "none" });
-  const TABS = [["raport", flT("parent.tabReport")], ["progres", flT("parent.tabProgress")], ["timp", flT("parent.tabTime")], ["cont", flT("parent.tabAccount")]];
+  const TABS = [["raport", flT("parent.tabReport")], ["progres", flT("parent.tabProgress")], ["amintiri", "⏳ Mașina Timpului"], ["timp", flT("parent.tabTime")], ["cont", flT("parent.tabAccount")]];
   return h(React.Fragment, null, h(FlDigConsentPrompt, { student, onDigConsent }), h("div", { "data-fl": "parent-home", style: { marginBottom: 18, maxWidth: 860, marginLeft: "auto", marginRight: "auto" } },
     h("div", { style: { display: "flex", gap: 12, alignItems: "center", marginBottom: 12 } },
       h("div", { style: { width: 50, height: 50, borderRadius: 15, overflow: "hidden", border: "2px solid rgba(255,255,255,.6)", flex: "none", background: "#7EE2B8" } }, h(WcAvatarImg, { cfg: (student.avatar && student.avatar.wc) || student.wcAvatar || wcDefaultFor(student.name), size: 46 })),
@@ -23076,10 +23107,11 @@ function FlParentHome({ student, classes, tests, badgeCount, remind, indiv, lett
       [...res].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 3).map((t, i) => { const tt = (tests || []).find((x) => x.id === t.testId); return h("div", { key: t.testId || i, style: { display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderTop: i ? "1px solid #221D3A" : "none", fontSize: 13 } }, h("span", { style: { color: "#E8E6F5", fontWeight: 700, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, (tt && tt.title) || t.title || t.notes || t.module || "Test"), h("span", { style: { display: "flex", gap: 8, flex: "none" } }, h("span", { style: { color: "#6E6A8C", fontSize: 11.5 } }, (() => { try { return new Date(t.date).toLocaleDateString("ro-RO", { day: "numeric", month: "short" }); } catch (e) { return ""; } })()), h("b", { style: { color: flPctCol(t.score) } }, t.score + "%"))); }),
       (student.testResults || []).length > 0 && h("button", { onClick: () => { const el = document.querySelector('[data-fl="par-results"]'); el && el.scrollIntoView({ behavior: "smooth", block: "start" }); }, style: { marginTop: 8, border: "none", background: "#2A2150", color: "#fff", fontWeight: 800, fontSize: 12.5, borderRadius: 10, padding: "7px 11px", cursor: "pointer" } }, "Toate testele, cu ce a greșit ↓"))),
     sec("#F5C542", `Realizările lui ${first}`, null, h("div", { style: { display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 8 } }, [["🏅", badgeCount === 1 ? "1 insignă" : `${badgeCount || 0} insigne`], ["🏷️", stickers === 1 ? "1 abțibild" : `${stickers} abțibilduri`], ["🐣", petName ? `Aura Buddy: ${petName}` : "fără Aura Buddy"], ["🔥", (student.streak || 0) === 1 ? "1 zi la rând" : `${student.streak || 0} zile la rând`]].map(([e, t]) => h("div", { key: e, style: { background: "#141026", border: "1px solid #2A2446", borderRadius: 14, padding: "10px 4px", textAlign: "center" } }, h("div", { style: { fontSize: 20 } }, e), h("div", { style: { fontSize: 10.5, color: "#A9A5C4", fontWeight: 700, lineHeight: 1.25, marginTop: 3 } }, t)))))),
+    ptab === "amintiri" && h("div", { "data-fl": "par-pane-amintiri" }, h(FlParentTimeMachine, { student, first })),
     ptab === "timp" && h("div", { "data-fl": "par-pane-timp" }, time || h("div", { style: { ...card, fontSize: 13, color: "#A9A5C4" } }, "Nu avem încă date despre timpul în aplicație.")),
     ptab === "cont" && h("div", { "data-fl": "par-pane-cont", style: { ...card, padding: "0 14px" } },
       h("div", { style: { fontSize: 12, fontWeight: 900, color: "#C7C8E0", letterSpacing: 0.6, margin: "14px 0 2px", textTransform: "uppercase" } }, "⚙️ Cont și plăți"),
-      h("div", { style: { marginTop: -1 } }, row("remind", "🔔 Mementouri și notificări", remind || h("div", { style: { fontSize: 12.5, color: "#A9A5C4" } }, "Nu sunt mementouri acum.")), onExcuse ? row("excuse2", "✉️ Bilet de învoire (absență motivată)", null, onExcuse) : null, row("pw", "🔑 Parole (copil și părinte)", access), row("pts", `⭐ Punctele dumneavoastră: ${pPts.toLocaleString("ro-RO")}`, null), install ? row("app", "📲 Pune Fluentopia pe telefon", install) : null, row("gdpr", "🔒 Datele copilului (GDPR)", gdpr), row("dig", flT("dig.accountRow"), h(FlDigConsentSection, { student, onDigConsent }))))));
+      h("div", { style: { marginTop: -1 } }, row("remind", "🔔 Mementouri și notificări", remind || h("div", { style: { fontSize: 12.5, color: "#A9A5C4" } }, "Nu sunt mementouri acum.")), onExcuse ? row("excuse2", "✉️ Bilet de învoire (absență motivată)", null, onExcuse) : null, row("pw", "🔑 Parole (copil și părinte)", access), row("pts", `⭐ Punctele dumneavoastră: ${pPts.toLocaleString("ro-RO")}`, null), (()=>{const B=flBursa(student);return B&&B.active?row("bursa",`🎓 ${B.label}: ${B.per} lei / modul · ${B.modules} ${B.modules===1?"modul":"module"} · total ${B.lei} lei`,null):null})(), install ? row("app", "📲 Pune Fluentopia pe telefon", install) : null, row("gdpr", "🔒 Datele copilului (GDPR)", gdpr), row("dig", flT("dig.accountRow"), h(FlDigConsentSection, { student, onDigConsent }))))));
 }
 // ===== Tema de iarnă: 1 decembrie – 7 ianuarie (ora României) =====
 function flWinterSeason() { const ro = flRoNow(); const m = ro.getMonth() + 1, d = ro.getDate(); return m === 12 || (m === 1 && d <= 7); }
@@ -39901,7 +39933,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.077";
+const APP_VERSION="v3.078";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

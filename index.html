@@ -1553,32 +1553,74 @@ function flB2IsParentSession(){
 // Parent sessions mirror only parent_view (no private access).
 // Failure never fails the main save; it is logged, projections can be
 // re-mirrored by the next save or the backfill.
-async function flB2MirrorStudent(db,st,isParent){
-  if(!db||!st||!st.id||!FL_B2_PARENT_VIEW)return false;
+// v1114: detaliu per colectie. Promise.all ascundea cauza: parent_view
+// putea reusi (numaratoarea crestea) dar elevul era numarat "esuat"
+// pentru ca student_private era refuzat de regulile publicate
+// (hasOnly fara gaps/pointsLog). Acum fiecare scriere are rezultatul ei.
+async function flB2MirrorStudentDetail(db,st,isParent){
+  const out={id:st&&st.id,pv:false,priv:isParent?null:false,pvErr:null,privErr:null};
+  if(!db||!st||!st.id||!FL_B2_PARENT_VIEW){out.pvErr="no db";return out}
+  const split=flSplitStudent(st);
+  const errOf=e=>String((e&&(e.code||e.message))||e);
   try{
-    const split=flSplitStudent(st);
-    const jobs=[db.collection("fluentopia_parent_view").doc(st.id)
-      .set(Object.assign({},split.parentView,{__b2v:1}))];
-    if(!isParent)jobs.push(db.collection("fluentopia_student_private")
-      .doc(st.id).set(Object.assign({},split.private,{__b2v:1})));
-    await Promise.all(jobs);
-    return true;
-  }catch(e){
-    console.warn("B2 mirror failed (main doc saved)",st.id,e);
-    return false;
+    await db.collection("fluentopia_parent_view").doc(st.id)
+      .set(Object.assign({},split.parentView,{__b2v:1}));
+    out.pv=true;
+  }catch(e){out.pvErr=errOf(e)}
+  if(!isParent){
+    try{
+      await db.collection("fluentopia_student_private").doc(st.id)
+        .set(Object.assign({},split.private,{__b2v:1}));
+      out.priv=true;
+    }catch(e){out.privErr=errOf(e)}
   }
+  if(!out.pv||out.priv===false)
+    console.warn("B2 mirror partial (main doc saved)",st.id,out.pvErr,out.privErr);
+  return out;
+}
+async function flB2MirrorStudent(db,st,isParent){
+  const d=await flB2MirrorStudentDetail(db,st,isParent);
+  return d.pv&&d.priv!==false;
+}
+// v1114: verificarea continutului parent_view citit inapoi de pe server:
+// bursa vizibila cand exista, pointsLog absent, gaps doar rezumat,
+// niciun camp ascuns/secret. Intoarce lista de probleme (gol = corect).
+function flParentViewContentIssues(st,doc){
+  const issues=[];
+  if(!doc||typeof doc!=="object")return ["lipseste"];
+  FL_PARENT_HIDDEN_KEYS.concat(FL_B2_SECRET_KEYS).forEach(k=>{
+    if(doc[k]!==undefined)issues.push(k+" prezent");
+  });
+  if(st&&st.bursa!==undefined&&doc.bursa===undefined)
+    issues.push("bursa lipseste");
+  if(Array.isArray(doc.gaps)){
+    const allowed=["id","key","label","status","learnedAt"];
+    if(doc.gaps.some(g=>g&&Object.keys(g).some(k=>allowed.indexOf(k)<0)))
+      issues.push("gaps nerezumat");
+  }
+  return issues;
 }
 // One-time backfill, teacher session only, run manually from the console
 // before the rules flip: window.__flB2Backfill(students)
 async function flB2Backfill(students){
   const db=(typeof getDb==="function")?getDb():null;
-  if(!db)return {ok:0,failed:0,err:"no db"};
-  let ok=0,failed=0;
+  if(!db)return {ok:0,failed:0,pvOk:0,pvFail:0,privOk:0,privFail:0,
+    pvErr:"no db",privErr:null,failures:[],err:"no db"};
+  const res={ok:0,failed:0,pvOk:0,pvFail:0,privOk:0,privFail:0,
+    pvErr:null,privErr:null,failures:[]};
   for(const st of (students||[])){
     if(!st||!st.id||st.__roster||st.__board)continue;
-    (await flB2MirrorStudent(db,st,false))?ok++:failed++;
+    const d=await flB2MirrorStudentDetail(db,st,false);
+    d.pv?res.pvOk++:res.pvFail++;
+    d.priv?res.privOk++:res.privFail++;
+    if(d.pv&&d.priv)res.ok++;else res.failed++;
+    if(d.pvErr&&!res.pvErr)res.pvErr=d.pvErr;
+    if(d.privErr&&!res.privErr)res.privErr=d.privErr;
+    if(!d.pv||!d.priv)res.failures.push({id:st.id,
+      name:String(st.name||st.id).split(" ")[0],
+      pvErr:d.pvErr,privErr:d.privErr});
   }
-  return {ok,failed};
+  return res;
 }
 try{
   if(typeof window!=="undefined")window.__flB2Backfill=flB2Backfill;
@@ -21193,7 +21235,14 @@ function FlParentViewBackfillPanel({ students, classes }) {
     const db = typeof getDb === "function" ? getDb() : null;
     if (!db) throw new Error("Firestore indisponibil");
     const snap = await db.collection("fluentopia_parent_view").get();
-    return flParentViewCoverage(pupils, snap.docs.map(d => d.id));
+    const cov = flParentViewCoverage(pupils, snap.docs.map(d => d.id));
+    const byId = {};
+    snap.docs.forEach(d => { byId[d.id] = d.data(); });
+    cov.contentBad = pupils
+      .map(st => ({ st, issues: flParentViewContentIssues(st, byId[st.id]) }))
+      .filter(x => x.issues.length && byId[x.st.id])
+      .map(x => ({ id: x.st.id, issues: x.issues }));
+    return cov;
   };
   React.useEffect(() => {
     if (teach) return;
@@ -21230,9 +21279,21 @@ function FlParentViewBackfillPanel({ students, classes }) {
               "parent_view: " + cov.have + " / " + cov.total + " elevi" +
               (cov.have === cov.total ? " ✓ complet" : " — lipsesc " + cov.missing.length +
                 (cov.missing.length ? " (" + cov.missing.slice(0, 8).map(nameOf).join(", ") + (cov.missing.length > 8 ? "…" : "") + ")" : ""))),
+            cov.contentBad && cov.contentBad.length
+              ? h("div", { "data-fl": "parent-view-content-bad", style: { fontSize: 12.5, color: "#FDE68A", marginBottom: 8, lineHeight: 1.55 } },
+                  "⚠️ Conținut parent_view de corectat la " + cov.contentBad.length + " elevi: " +
+                  cov.contentBad.slice(0, 6).map(x => nameOf(x.id) + " (" + x.issues.join(", ") + ")").join("; ") +
+                  (cov.contentBad.length > 6 ? "…" : "") +
+                  ". Bursă lipsă = regulile publicate încă interzic bursa în parent_view; se rezolvă la publicarea regulilor flip, apoi backfill din nou.")
+              : h("div", { "data-fl": "parent-view-content-ok", style: { fontSize: 12.5, color: "#4ADE80", marginBottom: 8 } },
+                  "✓ Conținut verificat pe server: bursă vizibilă, pointsLog absent, gaps rezumat."),
             state.phase === "done" && state.res
-              ? h("div", { style: { fontSize: 12.5, color: "#A9A5C4", marginBottom: 8 } },
-                  "Backfill: " + state.res.ok + " scrise, " + state.res.failed + " eșuate.")
+              ? h("div", { "data-fl": "parent-view-backfill-result", style: { fontSize: 12.5, color: "#A9A5C4", marginBottom: 8, lineHeight: 1.55 } },
+                  "Backfill: parent_view " + state.res.pvOk + " scrise / " + state.res.pvFail + " eșuate" +
+                  (state.res.pvErr ? " (motiv: " + state.res.pvErr + ")" : "") +
+                  " · student_private " + state.res.privOk + " scrise / " + state.res.privFail + " eșuate" +
+                  (state.res.privErr ? " (motiv: " + state.res.privErr + ")" : "") +
+                  (state.res.privFail ? ". Private eșuează cât timp regulile publicate nu permit gaps/pointsLog în student_private — draftul flip le permite; documentul principal rămâne neatins." : ""))
               : null),
     h("button", { "data-fl": "parent-view-backfill-btn", onClick: run,
         disabled: state.phase === "working",
@@ -40288,7 +40349,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.080";
+const APP_VERSION="v3.081";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

@@ -1414,7 +1414,58 @@ const FL_PARENT_HIDDEN_XM26_KEYS=["socialSurvey","socialSurveyHist",
 const FL_B2_SECRET_KEYS=["pin","parentPin","pinHash","parentPinHash"];
 function flB2Clone(v){
   if(v===undefined)return undefined;
-  try{return JSON.parse(JSON.stringify(v))}catch(e){return v}
+  try{return JSON.parse(JSON.stringify(v))}catch(e){return flB2DeepClean(v)}
+}
+// v1115: Firestore rejects undefined, functions and arrays inside arrays
+// (invalid-argument). JSON clone strips undefined/functions, but the gaps
+// summary below reintroduced undefined for missing fields (35/45 backfill
+// failures; private, clone-only, was 45/45). Deep clean both projections:
+// drop undefined/function/symbol, NaN/Infinity -> null, Date -> ISO,
+// nested array -> {__flArr:[...]} (restored on read/merge), cycles cut.
+function flB2DeepClean(v,inArr,seen){
+  if(v===undefined||typeof v==="function"||typeof v==="symbol"||
+     typeof v==="bigint")return undefined;
+  if(v===null)return null;
+  if(typeof v==="number")return isFinite(v)?v:null;
+  if(typeof v!=="object")return v;
+  if(Object.prototype.toString.call(v)==="[object Date]")return v.toISOString();
+  seen=seen||new Set();
+  if(seen.has(v))return null;
+  seen.add(v);
+  let out;
+  if(Array.isArray(v)){
+    out=[];
+    v.forEach(x=>{
+      const c=flB2DeepClean(x,true,seen);
+      if(c===undefined){out.push(null);return}
+      out.push(Array.isArray(x)?{__flArr:c}:c);
+    });
+  }else{
+    out={};
+    Object.keys(v).forEach(k=>{
+      const c=flB2DeepClean(v[k],false,seen);
+      if(c!==undefined)out[k]=c;
+    });
+  }
+  seen.delete(v);
+  return out;
+}
+function flB2DeepRestore(v,seen){
+  if(!v||typeof v!=="object")return v;
+  seen=seen||new Set();
+  if(seen.has(v))return null;
+  seen.add(v);
+  let out;
+  if(Array.isArray(v))out=v.map(x=>
+    (x&&typeof x==="object"&&!Array.isArray(x)&&
+     Array.isArray(x.__flArr)&&Object.keys(x).length===1)
+      ?flB2DeepRestore(x.__flArr,seen):flB2DeepRestore(x,seen));
+  else{
+    out={};
+    Object.keys(v).forEach(k=>{out[k]=flB2DeepRestore(v[k],seen)});
+  }
+  seen.delete(v);
+  return out;
 }
 // feedback entries carry par:true (parent-visible) or par:false/absent
 // (teacher private note). freeLessons deduction entries (kind:"deduction"
@@ -1430,17 +1481,24 @@ function flB2FreeLessonsForParent(list){
 }
 function flParentViewOf(st){
   if(!st||typeof st!=="object")return st;
-  const o=flB2Clone(st);
+  const o=flB2DeepRestore(flB2Clone(st));
   FL_PARENT_HIDDEN_KEYS.forEach(k=>{delete o[k]});
   FL_B2_SECRET_KEYS.forEach(k=>{delete o[k]});
   if(o.xm26&&typeof o.xm26==="object"){
     FL_PARENT_HIDDEN_XM26_KEYS.forEach(k=>{delete o.xm26[k]});
   }
-  if(Array.isArray(o.gaps))o.gaps=o.gaps.map(g=>g&&({id:g.id,key:g.key,label:g.label,status:g.status,learnedAt:g.learnedAt}));
+  if(Array.isArray(o.gaps))o.gaps=o.gaps.map(g=>{
+    if(!g||typeof g!=="object")return g;
+    const r={};
+    ["id","key","label","status","learnedAt"].forEach(k=>{
+      if(g[k]!==undefined)r[k]=g[k];
+    });
+    return r;
+  });
   if(Array.isArray(o.feedback))o.feedback=flB2FeedbackForParent(o.feedback);
   if(Array.isArray(o.freeLessons))
     o.freeLessons=flB2FreeLessonsForParent(o.freeLessons);
-  return o;
+  return flB2DeepClean(o);
 }
 function flPrivateOf(st){
   if(!st||typeof st!=="object")return null;
@@ -1458,7 +1516,7 @@ function flPrivateOf(st){
   if(Array.isArray(st.gaps))o.gaps=flB2Clone(st.gaps);
   if(Array.isArray(st.feedback))o.feedback=flB2Clone(st.feedback);
   if(Array.isArray(st.freeLessons))o.freeLessons=flB2Clone(st.freeLessons);
-  return o;
+  return flB2DeepClean(o);
 }
 function flSplitStudent(st){
   return {parentView:flParentViewOf(st),private:flPrivateOf(st)};
@@ -1469,14 +1527,14 @@ function flSplitStudent(st){
 function flMergePrivate(parentView,priv){
   if(!parentView||typeof parentView!=="object")
     return priv?flB2Clone(priv):parentView;
-  const o=flB2Clone(parentView);
+  const o=flB2DeepRestore(flB2Clone(parentView));
   if(!priv||typeof priv!=="object")return o;
   Object.keys(priv).forEach(k=>{
     if(k==="id"||k==="__b2v"||k==="xm26")return;
-    o[k]=flB2Clone(priv[k]);
+    o[k]=flB2DeepRestore(flB2Clone(priv[k]));
   });
   if(priv.xm26&&typeof priv.xm26==="object"){
-    o.xm26=Object.assign({},o.xm26||{},flB2Clone(priv.xm26));
+    o.xm26=Object.assign({},o.xm26||{},flB2DeepRestore(flB2Clone(priv.xm26)));
   }
   return o;
 }
@@ -1527,11 +1585,11 @@ function flParentDirectPatch(next,prev){
         if(FL_PARENT_HIDDEN_XM26_KEYS.indexOf(sub)>=0)return;
         if(next.xm26[sub]===undefined)return;
         if(JSON.stringify(next.xm26[sub])===JSON.stringify(bx[sub]))return;
-        o["xm26."+sub]=flB2Clone(next.xm26[sub]);
+        o["xm26."+sub]=flB2DeepClean(flB2Clone(next.xm26[sub]));
       });
       return;
     }
-    o[k]=flB2Clone(next[k]);
+    o[k]=flB2DeepClean(flB2Clone(next[k]));
   });
   return flParentWritePatch(o,null);
 }
@@ -40349,7 +40407,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.081";
+const APP_VERSION="v3.082";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

@@ -9,7 +9,7 @@ const messaging = firebase.messaging();
 // Firebase cu icon/badge din server; handlerul de mai jos acoperă mesajele
 // data-only, fără dublare.
 const FL_ICON = "https://val101010.github.io/fluentopia-app/icon-192.png";
-const FL_BADGE = "https://val101010.github.io/fluentopia-app/icon-badge.png";
+const FL_BADGE = "https://val101010.github.io/fluentopia-app/icon-badge.png?v=2";
 messaging.onBackgroundMessage((payload) => {
   if (payload && payload.notification) return; // afișat automat de Firebase
   const d = (payload && payload.data) || {};

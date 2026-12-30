@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fluentopia-v191';
-const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './packs/world3d.js?v=1.034'];
+const CACHE_NAME = 'fluentopia-v192';
+const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-badge.png', './packs/world3d.js?v=1.034'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {}));

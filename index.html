@@ -20632,9 +20632,14 @@ function flPushListData(students,classes,stats,cid){
   return {elevi,parinti,dispozitive,groups};
 }
 /*FL_PUSH_LIST:END*/
+// v1097: activeClassId initial poate fi legacy ("c1") si nu exista in
+// clasele reale -> panoul arata Clasa undefined + 0/0/0. Validam.
+function flPushInitialCid(classes, activeClassId){
+  return (classes||[]).some(c=>c.id===activeClassId) ? activeClassId : "all";
+}
 function FlPushSender({ classes, students, activeClassId, onClose }) {
   const h = React.createElement;
-  const [cid, setCid] = React.useState(activeClassId || "all");
+  const [cid, setCid] = React.useState(() => flPushInitialCid(classes, activeClassId));
   const [to, setTo] = React.useState("all");
   const [title, setTitle] = React.useState("");
   const [body, setBody] = React.useState("");
@@ -20642,14 +20647,15 @@ function FlPushSender({ classes, students, activeClassId, onClose }) {
   const [busy, setBusy] = React.useState(false);
   const [stats, setStats] = React.useState(null);
   React.useEffect(() => { flFn("pushStats")({}).then((r) => setStats(r.data)).catch(() => setStats({ err: true })); }, []);
-  const send = async () => { if (!title.trim()) return; setBusy(true); setRes(null); try { const r = await flFn("pushSendClass")({ classId: cid, to, kind: "announcement", title: title.trim(), body: body.trim() }); setRes(r.data); } catch (e) { if (typeof flSysError === "function") flSysError("push/alert", "push-send", { classId: cid, msg: String((e && e.message) || "eroare") }); setRes({ err: (e && e.message) || "eroare" }); } setBusy(false); };
+  const effCid = cid === "all" || (classes || []).some(c => c.id === cid) ? cid : "all";
+  const send = async () => { if (!title.trim()) return; setBusy(true); setRes(null); try { const r = await flFn("pushSendClass")({ classId: effCid, to, kind: "announcement", title: title.trim(), body: body.trim() }); setRes(r.data); } catch (e) { if (typeof flSysError === "function") flSysError("push/alert", "push-send", { classId: cid, msg: String((e && e.message) || "eroare") }); setRes({ err: (e && e.message) || "eroare" }); } setBusy(false); };
   const inp = { width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: 12, border: "1px solid #332B5C", background: "#0F0C1C", color: "#fff", fontSize: 14, fontFamily: "Inter, sans-serif" };
   const lbl = { fontSize: 11, fontWeight: 900, letterSpacing: ".08em", textTransform: "uppercase", color: "#A78BFA", marginBottom: 6 };
   const card = { background: "#100D20", border: "1px solid #2A2446", borderRadius: 16, padding: 14, marginBottom: 12 };
-  const pl = stats && stats.by ? flPushListData(students, classes, stats, cid) : null;
+  const pl = stats && stats.by ? flPushListData(students, classes, stats, effCid) : null;
   const devTxt = n => n === 0 ? "niciunul" : n === 1 ? "1 telefon" : n + " telefoane";
   const tmpl = [[flT("ann.quick1t"), flT("ann.quick1b")], [flT("ann.quick2t"), flT("ann.quick2b")], [flT("ann.quick3t"), flT("ann.quick3b")]];
-  const clsName = cid === "all" ? "Toate clasele" : "Clasa " + ((classes || []).find(c => c.id === cid) || {}).name;
+  const clsName = effCid === "all" ? "Toate clasele" : "Clasa " + (((classes || []).find(c => c.id === effCid) || {}).name || "—");
   const audName = to === "students" ? "Doar elevii" : to === "parents" ? "Doar părinții" : "Elevi și părinți";
   const totalCard = (icon, label, val, col) => h("div", { style: { flex: "1 1 100px", background: "#171231", border: "1px solid " + col + "55", borderRadius: 14, padding: "12px 10px", textAlign: "center" } },
     h("div", { style: { fontSize: 22 } }, icon),
@@ -20683,7 +20689,7 @@ function FlPushSender({ classes, students, activeClassId, onClose }) {
                 pl.groups.length === 0
                   ? h("div", { style: { fontSize: 13, color: "#8A86A8" } }, "Niciun elev în selecția aceasta.")
                   : pl.groups.map(g => h("div", { key: g.classId, style: { marginBottom: 8 } },
-                      cid === "all" && h("div", { style: { fontSize: 11.5, fontWeight: 900, color: "#A78BFA", margin: "8px 0 4px" } }, "Clasa " + g.className),
+                      effCid === "all" && h("div", { style: { fontSize: 11.5, fontWeight: 900, color: "#A78BFA", margin: "8px 0 4px" } }, "Clasa " + (g.className || "—")),
                       g.rows.map(r => {
                         const on = r.student || r.parent;
                         return h("div", { key: r.id, style: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, padding: "5px 0", borderTop: "1px solid #1E1938", color: on ? "#E8E6F5" : "#7A76A0" } },
@@ -20697,7 +20703,7 @@ function FlPushSender({ classes, students, activeClassId, onClose }) {
         h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap" } },
           h("div", { style: { flex: "1 1 180px" } },
             h("div", { style: lbl }, "Clasa"),
-            h("select", { value: cid, onChange: (e) => setCid(e.target.value), style: inp },
+            h("select", { value: effCid, onChange: (e) => setCid(e.target.value), style: inp },
               h("option", { value: "all" }, "Toate clasele"),
               (classes || []).map((c) => h("option", { key: c.id, value: c.id }, "Clasa " + c.name)))),
           h("div", { style: { flex: "1 1 180px" } },
@@ -39547,7 +39553,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.066";
+const APP_VERSION="v3.067";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

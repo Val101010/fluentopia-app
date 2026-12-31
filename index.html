@@ -4338,10 +4338,12 @@ function FlAdultEnrolForm(){
 }
 function FlEnrolRequestsTab(){
   const h=React.createElement;
-  const [leads,setLeads]=React.useState(null);const [copied,setCopied]=React.useState(false);
+  const [leads,setLeads]=React.useState(null);const [copied,setCopied]=React.useState(false);const [openId,setOpenId]=React.useState(null);
   React.useEffect(()=>listenLeads(list=>setLeads((list||[]).filter(x=>x.source==="adult2027"))),[]);
   const link="https://val101010.github.io/fluentopia-app/?inscriere=adulti";
   const planLabel=(p)=>{const f=FL_ADULT_PLANS.find(x=>x[0]===p);return f?f[1]:(p||"—");};
+  const waNum=(ph)=>{let n=String(ph||"").replace(/\D/g,"");if(n.startsWith("0"))n="40"+n.slice(1);return n;};
+  const dupCount=(x)=>(leads||[]).filter(y=>y.id!==x.id&&waNum(y.phone)&&waNum(y.phone)===waNum(x.phone)).length;
   return h("div",{"data-fl":"stats-enrol"},
     h("div",{style:{fontSize:16,fontWeight:900,color:"#fff",marginBottom:6}},"Cereri înscriere"),
     h("div",{style:{fontSize:12.5,color:"#A9A5C4",lineHeight:1.65,marginBottom:12}},
@@ -4375,7 +4377,18 @@ function FlEnrolRequestsTab(){
         h("div",{style:{fontSize:13,color:"#FDE68A",fontWeight:800,marginTop:2}},planLabel(x.plan)),
         x.referrer?h("div",{"data-fl":"enrol-referrer-"+x.id,style:{fontSize:13,color:"#86EFAC",fontWeight:800,marginTop:4}},
           "🎁 Recomandat de: "+x.referrer+" · voucher 50 de lei "+(x.voucherStatus==="given"?"✓ dat":"⏳ în așteptare")):null,
+        dupCount(x)?h("div",{"data-fl":"enrol-duplicate-"+x.id,style:{fontSize:12.5,color:"#FCA5A5",fontWeight:800,marginTop:4}},"⚠️ Posibil duplicat: același număr de telefon apare de "+(dupCount(x)+1)+" ori. Voucherul se dă o singură dată."):null,
+        openId===x.id?h("div",{"data-fl":"enrol-details-"+x.id,style:{fontSize:13,color:"#C7C8E0",lineHeight:1.8,marginTop:8,background:"#0E0B1E",borderRadius:10,padding:"10px 12px"}},
+          "Nume: "+(x.name||"—"),h("br"),"Telefon/WhatsApp: "+(x.phone||"—"),h("br"),
+          "Lecții/săptămână: "+(x.lessonsPerWeek||"—"),h("br"),"Durata lecției: "+(x.durationMin||"—")+" minute",h("br"),
+          "Zile preferate: "+((x.days||[]).join(", ")||"—"),h("br"),"Pachet: "+planLabel(x.plan),h("br"),
+          "Recomandat de: "+(x.referrer||"—"),h("br"),"Trimis: "+(x.date?new Date(x.date).toLocaleString("ro-RO"):"—")):null,
         h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}},
+          waNum(x.phone)?h("a",{"data-fl":"enrol-whatsapp-"+x.id,href:"https://wa.me/"+waNum(x.phone)+"?text="+encodeURIComponent("Bună ziua, "+(x.name||"")+"! Sunt de la Fluentopia, despre înscrierea la clasa de engleză pentru adulți."),target:"_blank",rel:"noreferrer",
+            style:{padding:"8px 14px",borderRadius:999,fontWeight:800,fontSize:12.5,textDecoration:"none",background:"#22C55E",color:"#06270F"}},"💬 WhatsApp"):null,
+          h("button",{"data-fl":"enrol-details-btn-"+x.id,onClick:()=>setOpenId(openId===x.id?null:x.id),
+            style:{padding:"8px 14px",borderRadius:999,cursor:"pointer",fontWeight:800,fontSize:12.5,border:"1px solid #3A3360",background:"transparent",color:"#7DD3FC"}},
+            openId===x.id?"Ascunde detaliile":"Vezi formularul complet"),
           h("button",{"data-fl":"enrol-contacted-"+x.id,
             onClick:()=>toggleLeadContacted(x.id,!x.contacted),
             style:{padding:"8px 14px",borderRadius:999,cursor:"pointer",fontWeight:800,fontSize:12.5,
@@ -42864,7 +42877,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.097";
+const APP_VERSION="v3.098";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

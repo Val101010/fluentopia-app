@@ -14958,6 +14958,8 @@ function FlBrainDocs({parentMode}){
       "Atenție la inferența inversă: o zonă (vmPFC, insulă, TPJ, cingulat) servește multe funcții, deci din comportament nu deducem o stare cerebrală sau o trăsătură. Estimările sociale/emoționale sunt din comportament, cu interval de incertitudine în 🎯 Acuratețe DIG. ",
       "Formula lingvistică: media mastery (0–100) a lacunelor clasificate; lacunele învățate contează 100. Denominatorul e partea exersată/clasificată — de aceea eticheta „din partea exersată” când dovezile sunt puține."),
     h("p",{style:{margin:"0 0 4px"}},
+      "🌙 Ritm zi–noapte (parametru DIG, doar profesor, doar cu consimțământ parental): ora conectării raportată la aptitudini din Gândire (MEMORIE, ATENȚIE, PROCESARE) și Încredere & siguranță (ÎNCREDERE, REGLARE, SIGURANȚĂ). Ceasul circadian ține de hipotalamus (nucleu suprachiasmatic), nu de cortex; legăturile somn–memorie (hipocamp), oboseală–motor (cortex motor/cerebel), motivație seara (striat/dlPFC), ritm–atenție (fronto-parietal) și noapte–anxietate (amigdală/insula) sunt ipoteze schematice de cercetare, nu măsurători cerebrale și nu etichete pentru copil. Detaliul pe elev e în Statistici → DIG → DIG Research, secțiunea Ritm zi–noapte."),
+    h("p",{style:{margin:"0 0 4px"}},
       "🧩 Gândire (11 parametri din jocuri: logică, numere, spațial, atenție, memorie de lucru, viteză de procesare, inhibiție, flexibilitate, estimare, fluență verbală, planificare): evenimente unificate cognitionHist din jocurile existente și din mini-jocurile de gândire, media pe elevi măsurați. Primele 2 sesiuni per parametru sunt familiarizare și nu intră în scor. Nu e test de inteligență, nu există scor IQ și niciun copil nu primește o etichetă; fără date măsurate = contur hașurat, nemăsurat. Recunoașterea de vocabular (dueluri, bătălii, categoria verbală) rămâne lingvistică și nu se numără a doua oară aici; câștigătorul unui duel nu e cogniție. Confuzii declarate: Fulgerul e vocabular cronometrat (nu viteză pură), Wordle amestecă ortografie, Borcanul e judecat de profesor. Lateralizarea e a dovezilor din curriculum/joc, nu a creierului copilului; nodurile sunt bilaterale, cu ponderi declarate. Nemăsurate, declarate: șah, programare."),
     FL_BRAIN_SKILLS.map(row));
 }
@@ -16251,6 +16253,94 @@ function FlDigBrain({students,classes,student,parentMode,compact,onFull}){
     panel==="docs"&&!isCompact?h("div",{style:{marginTop:12}},h(FlBrainDocs,{parentMode})):null);
 }
 
+
+// ===== v1129: DIG parametru Ritm zi-noapte (31 Dec 2026) =====
+// Teacher-only (panoul DIG Research din Statistici), consent-gated:
+// se calculeaza DOAR pentru elevii cu digResearchConsent granted (dig-1.0).
+// Sursa: fluentopia_login_events (ora conectarii, deja colectata pentru
+// Statistici). NU e scor, NU e judecata, NU se arata elevului/parintelui.
+// Corelatiile de mai jos sunt IPOTEZE de cercetare, nu concluzii:
+//  H1 somn-memorie: conectari tarzii <-> consolidare/memorie a doua zi (MEMORIE, hipocamp)
+//  H2 oboseala-motor: seara tarziu <-> viteza/precizie motorie (PROCESARE, WRITING; cortex motor/cerebel)
+//  H3 motivatie/autoreglare seara: alegerea serii <-> INCREDERE/REGLARE (striat, dlPFC)
+//  H4 ritm-atentie: regularitatea orelor <-> ATENTIE sustinuta (retea fronto-parietala)
+//  H5 noapte-anxietate: conectari nocturne <-> SIGURANTA (amigdala/insula) - semnal, nu eticheta
+// Zonele sunt schematice (ceas circadian: hipotalamus/nucleu suprachiasmatic,
+// nu cortex); nu masuram activitatea cerebrala. Accesul elevilor e blocat
+// 22:00-06:00 (exceptie Revelion), deci "noapte" = mai ales 21:00-22:00 si
+// 06:00-07:00; absenta conectarii nocturne NU inseamna somn bun.
+const FL_RITM_HYPOTHESES=[
+ {id:"H1",label:"Somn–memorie",apt:"MEMORIE",zone:"hipocamp + cortex prefrontal",text:"Conectări târzii ↔ consolidarea memoriei a doua zi."},
+ {id:"H2",label:"Oboseală–motor",apt:"PROCESARE / WRITING",zone:"cortex motor + cerebel",text:"Seară târziu ↔ viteză și precizie motorie."},
+ {id:"H3",label:"Motivație/autoreglare seara",apt:"ÎNCREDERE / REGLARE",zone:"striat + dlPFC",text:"Alegerea serii pentru exersare ↔ motivație și autoreglare."},
+ {id:"H4",label:"Ritm–atenție",apt:"ATENȚIE",zone:"rețea fronto-parietală",text:"Regularitatea orelor de conectare ↔ atenție susținută."},
+ {id:"H5",label:"Noapte–anxietate",apt:"SIGURANȚĂ",zone:"amigdală + insulă (schematic)",text:"Conectări nocturne ↔ semne de siguranță/anxietate. Semnal pentru profesor, niciodată etichetă."}];
+function flRitmHourBucharest(iso){
+  try{const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Bucharest",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date(iso));
+    const h=parts.find(x=>x.type==="hour");return h?Number(h.value)%24:null;}catch(e){return null;}
+}
+function flRitmBucket(hour){
+  if(hour==null||isNaN(hour))return null;
+  if(hour>=7&&hour<18)return "zi";
+  if(hour>=18&&hour<21)return "seara";
+  return "noapte";
+}
+function flRitmZiNoapte(events,students,classes){
+  const fakeIds=(classes||[]).filter(c=>/^(test|1126|0826)$/i.test(String(c&&c.name||"").trim())).map(c=>c.id);
+  const byId={};(students||[]).forEach(st=>{if(st&&st.id)byId[st.id]=st;});
+  const rows={};let counted=0,skippedConsent=0;
+  (events||[]).forEach(e=>{
+    if(!e||e.type==="failed"||e.type==="crash")return;
+    if(e.mode&&e.mode!=="student")return;
+    const st=byId[e.studentId];if(!st||fakeIds.includes(st.classId))return;
+    if(!(typeof flDigConsentGranted==="function"&&flDigConsentGranted(st))){skippedConsent++;return;}
+    const hour=flRitmHourBucharest(e.date);const bucket=flRitmBucket(hour);
+    if(!bucket)return;
+    counted++;
+    const r=rows[st.id]||(rows[st.id]={id:st.id,name:st.name||"",classId:st.classId,n:0,zi:0,seara:0,noapte:0,days:{},hours:[]});
+    r.n++;r[bucket]++;r.hours.push(hour);
+    try{r.days[String(e.date).slice(0,10)]=1;}catch(err){}
+  });
+  const list=Object.values(rows).map(r=>{
+    const distinctDays=Object.keys(r.days).length;
+    const sorted=r.hours.slice().sort((a,b)=>a-b);
+    const medianHour=sorted.length?sorted[Math.floor(sorted.length/2)]:null;
+    const dominant=r.n<5?"date insuficiente":(r.noapte>=r.seara&&r.noapte>=r.zi?"predominant noapte":r.seara>=r.zi?"predominant seara":"predominant zi");
+    return {id:r.id,name:r.name,classId:r.classId,n:r.n,zi:r.zi,seara:r.seara,noapte:r.noapte,
+      distinctDays,medianHour,dominant,
+      searaNoapteShare:r.n?Math.round((r.seara+r.noapte)/r.n*100):0};
+  }).sort((a,b)=>b.searaNoapteShare-a.searaNoapteShare||b.n-a.n);
+  const totals=list.reduce((a,r)=>({n:a.n+r.n,zi:a.zi+r.zi,seara:a.seara+r.seara,noapte:a.noapte+r.noapte}),{n:0,zi:0,seara:0,noapte:0});
+  return {list,totals,counted,skippedConsent,hypotheses:FL_RITM_HYPOTHESES};
+}
+function FlRitmZiNoapte({students,classes}){
+  const h=React.createElement;
+  const [state,setState]=React.useState({loading:true,events:[],error:""});
+  React.useEffect(()=>{let live=true;(async()=>{try{const db=getDb();if(!db)throw new Error("no-db");
+    const snap=await db.collection("fluentopia_login_events").limit(5000).get();
+    const events=[];snap.forEach(d=>events.push(d.data()));
+    if(live)setState({loading:false,events,error:""})}catch(e){if(live)setState({loading:false,events:[],error:String(e&&e.code||e&&e.message||e)})}})();return()=>{live=false}},[]);
+  const r=flRitmZiNoapte(state.events,students,classes);
+  const clsName=id=>{const c=(classes||[]).find(x=>x.id===id);return c?c.name:"";};
+  return h("div",{"data-fl":"dig-ritm-zi-noapte",style:{marginTop:16,border:"1px solid #8B5CF655",borderRadius:14,padding:"14px 16px",background:"#100C20"}},
+    h("div",{style:{fontWeight:900,color:"#E8E6F5",fontSize:15,marginBottom:6}},"🌙 Ritm zi–noapte (parametru DIG, doar profesor)"),
+    h("div",{style:{fontSize:12.5,color:"#A5A2C0",lineHeight:1.65,marginBottom:10}},
+      "Ora conectării (Europe/Bucharest), doar pentru elevii cu consimțământ DIG acordat. Nu e scor și nu e judecată; corelațiile sunt ipoteze de cercetare, nu concluzii. Accesul e blocat 22:00–06:00 (excepție Revelion), deci «noapte» înseamnă mai ales 21:00–22:00 și 06:00–07:00; lipsa conectării nocturne nu dovedește somn bun."),
+    state.loading?h("div",{style:{color:"#A5A2C0",fontSize:13}},"Se încarcă conectările…"):
+    state.error?h("div",{style:{color:"#F87171",fontSize:13}},"Nu am putut citi fluentopia_login_events: "+state.error):
+    h("div",null,
+      h("div",{style:{fontSize:13,color:"#E8E6F5",fontWeight:700,marginBottom:8}},
+        "Conectări numărate: "+r.counted+" (zi "+r.totals.zi+" · seară "+r.totals.seara+" · noapte "+r.totals.noapte+") · elevi cu consimțământ: "+r.list.length+" · evenimente sărite fără consimțământ: "+r.skippedConsent),
+      r.list.length?r.list.map(x=>h("div",{key:x.id,style:{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",padding:"6px 10px",borderTop:"1px solid #221D3A",fontSize:13,color:"#E8E6F5"}},
+        h("span",null,x.name+" · "+clsName(x.classId)),
+        h("span",null,"n="+x.n+" · zi "+x.zi+" · seară "+x.seara+" · noapte "+x.noapte+" · "+x.distinctDays+" zile · oră mediană "+(x.medianHour==null?"—":x.medianHour+":00")+" · "+x.dominant))):
+        h("div",{style:{color:"#8A86A8",fontSize:13}},"— niciun elev cu consimțământ DIG acordat încă; parametrul rămâne nemăsurat, nu zero —")),
+    h("div",{style:{marginTop:12}},
+      h("div",{style:{fontWeight:900,color:"#E8E6F5",marginBottom:6}},"Ipoteze de corelare (psiho-motor-pedagogice)"),
+      FL_RITM_HYPOTHESES.map(x=>h("div",{key:x.id,style:{fontSize:12.5,color:"#C7C8E0",lineHeight:1.6,padding:"4px 0",borderTop:"1px solid #221D3A"}},
+        h("b",null,x.id+" "+x.label+" "),h("span",null,"→ "+x.apt+" · "+x.zone+". "+x.text)))));
+}
+
 function FlDigResearchPanel({students,classes}){
   const h=React.createElement;const [state,setState]=React.useState({loading:true,events:[],error:""});
   React.useEffect(()=>{let live=true;(async()=>{try{const db=getDb();if(!db)throw new Error("no-db");
@@ -16282,6 +16372,7 @@ function FlDigResearchPanel({students,classes}){
     table(flLabelI18n("Evenimente după clasă"),st.byClass),
     h("div",{style:{marginTop:14}},h("div",{style:{fontWeight:900,color:"#E8E6F5",marginBottom:6}},flLabelI18n("Completitudine câmpuri (missingness)")),
       st.completeness.map(r=>h("div",{key:r.field,style:{display:"flex",justifyContent:"space-between",padding:"6px 10px",borderTop:"1px solid #221D3A",fontSize:13,color:"#E8E6F5"}},h("span",null,r.field),h("span",null,r.present+"/"+st.total+" · "+r.pct+flLabelI18n("% · lipsă ")+r.missing)))),
+    h(FlRitmZiNoapte,{students,classes}),
     exportBtns(),
     h("div",{style:{fontSize:12.5,color:"#A5A2C0",lineHeight:1.65,marginTop:14}},
       flLabelI18n("⚠️ Celule mici (<5) sunt marcate; nu le raporta separat în publicații. Exportul e pseudonimizat: fără nume, fără text liber, fără sid brut. "),
@@ -42771,7 +42862,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.095";
+const APP_VERSION="v3.096";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

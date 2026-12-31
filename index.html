@@ -23058,11 +23058,12 @@ function FlNewYearPopup({preview}){const h=React.createElement;const[show,setSho
 /*FL_PARENT_FW2027:START*/
 // v1136 (Mr Vale 31 Dec 2026): NU popup pentru parinte - efecte de
 // artificii pe ecranul parintelui la prima conectare, 31 dec 2026
-// 22:00 - 7 ian 2027 23:59 Europe/Bucharest. O data per cont/dispozitiv
+// (toata ziua, activat imediat la cererea lui Mr Vale) - 7 ian 2027
+// 23:59 Europe/Bucharest. O data per cont/dispozitiv
 // (cheie localStorage cu sid), fara card, fara buton, nu blocheaza
 // ecranul (pointerEvents none), dispare singur. Elevul pastreaza
 // popup-ul FlNewYearPopup de la 22:00.
-function flParentFw2027Active(now){try{const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Bucharest",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hour12:false}).formatToParts(new Date(now||Date.now()));const g=t=>+(parts.find(x=>x.type===t)||{}).value;const y=g("year"),mo=g("month"),d=g("day"),hh=g("hour")%24;if(y===2026&&mo===12&&d===31)return hh>=22;if(y===2027&&mo===1&&d>=1&&d<=7)return true;return false}catch(e){return false}}
+function flParentFw2027Active(now){try{const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Bucharest",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hour12:false}).formatToParts(new Date(now||Date.now()));const g=t=>+(parts.find(x=>x.type===t)||{}).value;const y=g("year"),mo=g("month"),d=g("day"),hh=g("hour")%24;if(y===2026&&mo===12&&d===31)return true; /*v1138: active de acum, toata ziua de 31 dec*/if(y===2027&&mo===1&&d>=1&&d<=7)return true;return false}catch(e){return false}}
 function FlParentNewYearFireworks({preview,sid}){const h=React.createElement;const[show,setShow]=React.useState(false);const cvRef=React.useRef(null);
  React.useEffect(()=>{if(preview)return;try{if(!flParentFw2027Active())return;const key="fl-parent-la-multi-ani-2027-fw"+(sid?":"+sid:"");if(localStorage.getItem(key)==="1")return;localStorage.setItem(key,"1");setShow(true)}catch(e){}},[preview,sid]);
  React.useEffect(()=>{if(!show)return;const cv=cvRef.current;if(!cv)return;const ctx=cv.getContext("2d");let raf=0;const t0=Date.now();const DUR=7000;
@@ -42923,7 +42924,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.104";
+const APP_VERSION="v3.105";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

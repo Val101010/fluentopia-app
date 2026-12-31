@@ -22949,14 +22949,17 @@ function flPushPopupStyle(override){return flPopupStyleClean(Object.assign({},FL
 function flPushPopupShouldShow(o){if(!o||o.preview||o.sessionSeen||!o.supported)return false;const h=o.hour;if(!flNewYearNightOpen(o.now)&&(h>=21||h<7))return false;if(o.perm==="granted"&&o.onFor)return false;return true}
 
 /*FL_STAFF_NOTIFY_START*/
+// v1134: directorul e anunțat specific la prima activare a notificărilor
+// de către elev/părinte (nume, clasă, rol; fără detalii de dispozitiv) —
+// kind "pushOn", doar în matricea directorului, comutabil mai jos.
 // v1125 notificari ierarhice director-manager-profesor (31 Dec 2026, Mr Vale):
 // director = tot, toate clasele; manager = supraveghere operationala, toate
 // clasele; profesor/asistent = doar clasele proprii (tcls), fara inscreri noi.
 // Serverul decide destinatarul dupa rol+clasa elevului (din documentul elevului,
 // nu din ce trimite telefonul) si genereaza textul. Preferinte per persoana.
-const FL_STAFF_KINDS=[["login","🔑 Intrare elev în aplicație"],["practice","🎯 Exercițiu / practică terminată"],["homework","📚 Temă terminată"],["test","📝 Test terminat"],["reading","📖 Citire înregistrată"],["lead","🌱 Înscriere nouă"]];
+const FL_STAFF_KINDS=[["login","🔑 Intrare elev în aplicație"],["practice","🎯 Exercițiu / practică terminată"],["homework","📚 Temă terminată"],["test","📝 Test terminat"],["reading","📖 Citire înregistrată"],["lead","🌱 Înscriere nouă"],["pushOn","🔔 Elev/părinte își activează notificările"]];
 const FL_STAFF_MATRIX={
- director:{scope:"all",kinds:["login","practice","homework","test","reading","lead"],defaults:{login:true,practice:true,homework:true,test:true,reading:true,lead:true,quiet:false},label:"Director — primește tot, din toate clasele."},
+ director:{scope:"all",kinds:["login","practice","homework","test","reading","lead","pushOn"],defaults:{login:true,practice:true,homework:true,test:true,reading:true,lead:true,pushOn:true,quiet:false},label:"Director — primește tot, din toate clasele."},
  manager:{scope:"all",kinds:["login","practice","homework","test","reading","lead"],defaults:{login:false,practice:false,homework:true,test:true,reading:true,lead:true,quiet:true},label:"Manager — supraveghere: teme, teste, citiri, înscrieri noi, toate clasele (intrări/practică oprite implicit)."},
  teacher:{scope:"own",kinds:["login","practice","homework","test","reading"],defaults:{login:true,practice:true,homework:true,test:true,reading:true,quiet:true},label:"Profesor — doar clasele și elevii dumneavoastră."},
  assistant:{scope:"own",kinds:["login","homework"],defaults:{login:true,homework:true,quiet:true},label:"Asistent-observator — doar clasele dumneavoastră: intrări și teme."}
@@ -42887,7 +42890,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.100";
+const APP_VERSION="v3.101";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

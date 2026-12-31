@@ -22981,7 +22981,7 @@ function FlTeacherPushSettings(){
  const enable=async()=>{try{const r=await flPushEnable(true,{role:"teacher",sid:""});if(r.ok){setOn(true);setMsg("✅ Notificările sunt pornite pe acest dispozitiv, pentru "+who.name+".")}else setMsg(flPushWhyText(r))}catch(e){setMsg("Nu am reușit pornirea.")}};
  return React.createElement("div",{style:{marginTop:16,padding:14,borderRadius:14,border:"1px solid #38BDF8",background:"#0B1B2E"}},
   React.createElement("div",{style:{fontWeight:900,fontSize:16}},"🔔 Notificările mele ("+(FL_ROLE_LABEL[who.role]||who.role)+")"),
-  React.createElement("p",{style:{fontSize:13,opacity:.85}},mx.label+" Preferințele sunt ale dumneavoastră, pe contul "+who.name+". Elevii/părinții rămân protejați 21:00–07:00, neschimbat."),
+  React.createElement("p",{style:{fontSize:13,opacity:.85}},mx.label+" Preferințele sunt ale dumneavoastră, pe contul "+who.name+". 🟢 Elev · 🔵 Părinte — punctul apare în titlul notificării, pe telefon și pe ceas. Elevii/părinții rămân protejați 21:00–07:00, neschimbat."),
   React.createElement("button",{onClick:enable,style:{padding:"10px 16px",borderRadius:10,border:"none",background:"#38BDF8",fontWeight:900,cursor:"pointer"}},on?"✅ Pornite pe acest dispozitiv — repornește":"Da, activează pe acest telefon"),
   msg?React.createElement("div",{style:{marginTop:8,fontSize:13}},msg):null,
   FL_STAFF_KINDS.filter(([k])=>mx.kinds.includes(k)).map(([k,label])=>React.createElement("label",{key:k,style:{display:"flex",gap:8,alignItems:"center",marginTop:10,fontSize:14}},React.createElement("input",{type:"checkbox",checked:prefs[k]!==false,onChange:e=>save(k,e.target.checked)}),label)),
@@ -42890,7 +42890,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.101";
+const APP_VERSION="v3.102";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

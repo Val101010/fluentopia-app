@@ -10,7 +10,7 @@
     ["stories", "📖 Povești și pagini"], ["worlds", "🌍 Lumi și conținut"],
     ["voices", "🎙️ Voci"], ["aura", "🛋️ Obiecte și oglinda Aura"],
     ["market", "🏪 Standuri Pupils Market"], ["bridge", "🔗 Podul elevului"],
-    ["verify", "✅ Verificare și porți"], ["data", "📊 Date, lacune și verificare"], ["settings", "⚙️ Setări"]
+    ["verify", "✅ Verificare și porți"], ["data", "📊 Date, lacune și verificare"], ["codes", "🎟️ Coduri test"], ["settings", "⚙️ Setări"]
   ];
   /* Diferențiere programată (28 dec seara, cererea Mr Vale): jocul știe ce
      povești arată jucătorului după nivelul lui. Nivel CEFRA = măsurare
@@ -339,6 +339,49 @@
         })));
   }
 
+
+  function FlCodesSection(){
+    var _p=React.useState(1000),points=_p[0],setPoints=_p[1];
+    var _a=React.useState(500),aura=_a[0],setAura=_a[1];
+    var _l=React.useState([]),list=_l[0],setList=_l[1];
+    var _c=React.useState(null),scratch=_c[0],setScratch=_c[1];
+    var _r=React.useState(false),revealed=_r[0],setRevealed=_r[1];
+    var _e=React.useState(""),err=_e[0],setErr=_e[1];
+    var _b=React.useState(false),busy=_b[0],setBusy=_b[1];
+    function load(){ if(typeof flSecureCall!=="function"){setErr("Server indisponibil.");return;}
+      flSecureCall("world3dListOneTimeCodes",{}).then(function(r){setList((r&&r.codes)||[]);}).catch(function(e){setErr("Lista: "+(e&&e.message||e));}); }
+    React.useEffect(load,[]);
+    function gen(){ setBusy(true);setErr("");
+      flSecureCall("world3dCreateOneTimeCode",{points:Number(points)||0,auraBani:Number(aura)||0})
+      .then(function(r){setBusy(false);setScratch(r);setRevealed(false);load();})
+      .catch(function(e){setBusy(false);setErr("Generare: "+(e&&e.message||e));}); }
+    function hide(){ setScratch(null);setRevealed(false); }
+    function revoke(id){ if(!window.confirm("Revocați codul?"))return;
+      flSecureCall("world3dRevokeOneTimeCode",{id:id}).then(load).catch(function(e){setErr("Revocare: "+(e&&e.message||e));}); }
+    var inp={padding:10,borderRadius:10,width:140};
+    return h("div",{style:{maxWidth:1100,margin:"20px auto"},"data-fl":"world3d-codes"},
+      h("h3",null,"🎟️ Coduri test one-time"),
+      h("p",{style:{opacity:.85}},"Cod 15 caractere, o singură folosire: full pack + punctele/Aura-bani alese. Codul se răzuiește o singură dată; după ascundere nu mai poate fi văzut."),
+      err&&h("div",{style:{background:"#451A1A",padding:10,borderRadius:10}},err),
+      h("div",{style:{display:"flex",gap:12,flexWrap:"wrap",alignItems:"end"}},
+        h("label",null,"Puncte Fluentopia",h("br"),h("input",{style:inp,type:"number",min:0,max:100000,value:points,onChange:function(e){setPoints(e.target.value);}})),
+        h("label",null,"Aura-bani",h("br"),h("input",{style:inp,type:"number",min:0,max:100000,value:aura,onChange:function(e){setAura(e.target.value);}})),
+        h("button",{style:btn,disabled:busy,onClick:gen},busy?"Se generează…":"Generează cod")),
+      scratch&&h("div",{style:{marginTop:16,padding:18,borderRadius:14,background:"#241C3F",textAlign:"center"}},
+        revealed?h("div",null,h("div",{style:{fontSize:28,letterSpacing:2,fontWeight:700}},scratch.code),
+          h("p",null,scratch.points+" puncte · "+scratch.auraBani+" Aura-bani · full pack"),
+          h("button",{style:btn,onClick:function(){if(navigator.clipboard)navigator.clipboard.writeText(scratch.code);}}, "Copiază codul"),
+          h("button",{style:Object.assign({},btn,{marginLeft:8}),onClick:hide},"Ascunde definitiv"))
+        :h("button",{style:Object.assign({},btn,{fontSize:20,padding:"22px 36px"}),onClick:function(){setRevealed(true);}},"🪙 Răzuiește codul (o singură dată)")),
+      h("h4",{style:{marginTop:24}},"Coduri create / folosite / revocate"),
+      list.length?list.map(function(c){return h("div",{key:c.id,style:{display:"flex",gap:10,flexWrap:"wrap",padding:"8px 0",borderBottom:"1px solid #333"}},
+        h("span",null,c.status==="created"?"🟢 creat":c.status==="used"?"✅ folosit":"⛔ revocat"),
+        h("span",null,"…"+String(c.hint||"").replace("…","")),h("span",null,c.points+" puncte"),h("span",null,c.auraBani+" Aura-bani"),
+        h("span",{style:{opacity:.7}},c.createdAt||""),
+        c.status!=="revoked"&&h("button",{style:btn,onClick:function(){revoke(c.id);}},"Revocă"));})
+      :h("p",{style:{opacity:.7}},"Niciun cod încă."));
+  }
+
   function FlWorld3dPanel(props) {
     var _s = React.useState("stories"), section = _s[0], setSection = _s[1];
     var _l = React.useState(null), stories = _l[0], setStories = _l[1];
@@ -498,7 +541,7 @@
         })),
       err && h("div", { style: { maxWidth: 1100, margin: "8px auto", background: "#451A1A", padding: 10, borderRadius: 10 } }, err),
       msg && h("div", { style: { maxWidth: 1100, margin: "8px auto", background: "#14351F", padding: 10, borderRadius: 10 } }, msg),
-      section === "data" ? h(FlDataSection, null) : section === "bridge"
+      section === "codes" ? h(FlCodesSection, null) : section === "data" ? h(FlDataSection, null) : section === "bridge"
         ? h("div", { style: { maxWidth: 1100, margin: "20px auto" } },
             props.bulkNode || "Podul elevului: codurile se gestionează din consola profesorului.")
         : section !== "stories"

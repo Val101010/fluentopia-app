@@ -4258,9 +4258,12 @@ function FlSurveysTab({ students, classes }) {
    Formular public ?inscriere=adulti -> fluentopia_leads (source adult2027),
    citire doar director+manager (reguli existente), creare signedIn
    (autentificare anonima existenta). Tab Statistici -> Cereri inscriere. */
-const FL_ADULT_PLANS=[["basic","Basic — 300 lei/modul","12 lecții de grup per modul"],
-["pro","Pro — 350 lei/modul","12 lecții de grup + 1 lecție individuală suplimentară per modul"],
-["max","Max — 400 lei/modul","12 lecții de grup + 2 lecții individuale suplimentare per modul"]];
+const FL_ADULT_PLANS=[["basic","Basic — 300 lei/modul","12 lecții de grup per modul",
+["12 lecții live de grup per modul","Profil psihopedagogic diferențiat, adaptat nivelului și ritmului dumneavoastră","Acces la ecosistemul Fluentopia: aplicație, progres măsurat și Fluentopia World 3D"]],
+["pro","Pro — 350 lei/modul","12 lecții de grup + 1 lecție individuală suplimentară per modul",
+["Tot ce include Basic","1 lecție individuală suplimentară per modul, pe nevoile dumneavoastră"]],
+["max","Max — 400 lei/modul","12 lecții de grup + 2 lecții individuale suplimentare per modul",
+["Tot ce include Basic","2 lecții individuale suplimentare per modul, pentru progres mai rapid"]]];
 const FL_ADULT_DAYS=["Luni","Marți","Miercuri","Joi","Vineri","Sâmbătă","Duminică"];
 function FlAdultEnrolForm(){
   const h=React.createElement;
@@ -4291,7 +4294,9 @@ function FlAdultEnrolForm(){
         "Cererea dumneavoastră de înscriere la clasa de engleză pentru adulți a fost primită. Vă contactăm în curând cu detaliile de start.")));
   return h("div",{"data-fl":"adult-enrol-form",style:{maxWidth:640,margin:"24px auto",padding:"0 16px 40px",color:"#fff",fontFamily:"Inter,Arial,sans-serif"}},
     h("div",{style:{textAlign:"center",marginBottom:18}},
-      h("div",{style:{fontSize:30,fontWeight:900}},"🇬🇧 Engleză pentru adulți"),
+      h("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",gap:12}},
+        h("img",{src:"icon-512.png",alt:"Fluentopia","data-fl":"adult-logo",style:{width:52,height:52,borderRadius:14}}),
+        h("div",{style:{fontSize:30,fontWeight:900}},"🇬🇧 Engleză pentru adulți")),
       h("div",{style:{fontSize:15,color:"#C7C8E0",lineHeight:1.7,marginTop:8}},
         "Formăm o clasă nouă de engleză pentru adulți la Fluentopia. ",
         "25 de lei pe oră · 12 lecții per modul. Completați formularul și vă contactăm cu detaliile de start.")),
@@ -4313,13 +4318,15 @@ function FlAdultEnrolForm(){
       h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
         FL_ADULT_DAYS.map(d=>h("button",{key:d,"data-fl":"adult-day-"+d,onClick:()=>toggleDay(d),style:chip(days.includes(d))},d)))),
     h("div",{style:card},h("div",{style:label},"Pachetul dorit"),
-      FL_ADULT_PLANS.map(([id,t,sub])=>h("button",{key:id,"data-fl":"adult-plan-"+id,
+      FL_ADULT_PLANS.map(([id,t,sub,inc])=>h("button",{key:id,"data-fl":"adult-plan-"+id,
         onClick:()=>setPlan(id),style:{display:"block",width:"100%",textAlign:"left",marginBottom:8,
           padding:"12px 14px",borderRadius:12,cursor:"pointer",
           border:"1px solid "+(plan===id?"#F5C542":"#3A3360"),
           background:plan===id?"rgba(245,197,66,.16)":"#100D20",color:"#fff"}},
         h("div",{style:{fontWeight:900,fontSize:15}},t),
-        h("div",{style:{fontSize:13,color:"#C7C8E0",marginTop:2}},sub)))),
+        h("div",{style:{fontSize:13,color:"#C7C8E0",marginTop:2}},sub),
+        h("div",{"data-fl":"adult-plan-includes-"+id,style:{marginTop:8,display:"grid",gap:4}},
+          (inc||[]).map((x,i)=>h("div",{key:i,style:{fontSize:13,color:"#E8E6F5",lineHeight:1.5}},"✓ "+x)))))),
     h("div",{style:card},h("div",{style:label},"V-a recomandat cineva? (opțional)"),
       h("input",{"data-fl":"adult-referrer",value:referrer,onChange:e=>setReferrer(e.target.value),
         placeholder:"Numele părintelui care v-a recomandat",style:input}),
@@ -42880,7 +42887,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.099";
+const APP_VERSION="v3.100";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei

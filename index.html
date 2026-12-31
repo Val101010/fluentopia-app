@@ -22850,14 +22850,49 @@ function flPushIdentityOk(claims, expect) {
   if (!expect || !expect.role) return true;
   if (!claims || claims.role !== expect.role) return false;
   if (expect.role === "student" || expect.role === "parent") return !!expect.sid && String(claims.sid || "") === String(expect.sid);
+  // v1147: profesorul e identificat prin nume (sid = numele profesorului).
+  // Raspunsul serverului la register nu contine numele, deci verificam
+  // numele doar cand e prezent in claims; rolul ramane verificat mereu.
+  if (expect.role === "teacher" && expect.sid && claims.teacher) return String(claims.teacher) === String(expect.sid);
   return true;
 }
 function flPushOnFor(role, sid, store) {
   try {
     const ls = store || localStorage;
-    return ls.getItem("fl-push-on") === "1" && ls.getItem("fl-push-who") === flPushWhoKey(role, sid);
+    if (ls.getItem("fl-push-on") !== "1") return false;
+    const who = ls.getItem("fl-push-who") || "";
+    if (who === flPushWhoKey(role, sid)) return true;
+    // v1147: cheia veche de profesor era "teacher:" (fara nume), dar starea
+    // se citea ca "teacher:<nume>" — de aceea parea dezactivat dupa reload.
+    // Cheia veche conteaza ca dovada de activare, pana la reverificarea pe
+    // server care o rescrie corect; nu e dovada finala de livrare.
+    return role === "teacher" && who === "teacher:";
   } catch (e) { return false; }
 }
+/*FL_PUSH_PERSIST:START*/
+// v1147 (1 Ian 2027, Mr Vale: activate dimineata, seara nu mai intrau):
+// starea locala (fl-push-on) nu mai e singura sursa de adevar. La deschidere,
+// daca permisiunea browserului e acordata si exista dovada unei activari
+// anterioare pe dispozitiv (flag local SAU abonament push existent),
+// dispozitivul se re-inregistreaza pe server pentru contul conectat acum.
+// Fara dovada nu inscriem tacut pe nimeni (mai ales copii): starea onesta e
+// "permisiune data, dispozitiv neinregistrat" + buton de activare.
+// Dezactivarea explicita in aplicatie (fl-push-off) e respectata mereu.
+function flPushExplicitOff(store) {
+  try { return (store || localStorage).getItem("fl-push-off") === "1"; } catch (e) { return false; }
+}
+function flPushPriorEvidence(store) {
+  try {
+    const ls = store || localStorage;
+    return ls.getItem("fl-push-on") === "1" || !!(ls.getItem("fl-push-who") || "") || !!(ls.getItem("fl-push-token") || "");
+  } catch (e) { return false; }
+}
+function flPushShouldRepair(o) {
+  if (!o || o.perm !== "granted") return false;
+  if (o.explicitOff) return false;
+  return !!(o.prior || o.subscription);
+}
+/*FL_PUSH_PERSIST:END*/
 /*FL_PUSH_IDENTITY:END*/
 async function flPushClaims() {
   try {
@@ -22869,8 +22904,9 @@ async function flPushClaims() {
   } catch (e) { return null; }
 }
 async function flPushEnable(interactive, expect) {
+  let before = null;
   if (expect && expect.role) {
-    const before = await flPushClaims();
+    before = await flPushClaims();
     if (!flPushIdentityOk(before, expect)) return flPushFail("identity", "cont diferit: asteptat " + flPushWhoKey(expect.role, expect.sid) + ", conectat " + flPushWhoKey(before && before.role, before && before.sid), interactive);
   }
   if (!(await flPushSupported())) return { ok: false, why: "unsupported" };
@@ -22894,8 +22930,9 @@ async function flPushEnable(interactive, expect) {
       const after = regData.role ? regData : await flPushClaims();
       if (!flPushIdentityOk(after, expect)) return flPushFail("identity", "inregistrare pentru alt cont: " + flPushWhoKey(after && after.role, after && after.sid), interactive);
     }
-    const whoKey = expect && expect.role ? flPushWhoKey(expect.role, expect.sid) : (regData.role ? flPushWhoKey(regData.role, regData.sid) : "");
-    try { localStorage.setItem("fl-push-on", "1"); if (whoKey) localStorage.setItem("fl-push-who", whoKey); localStorage.setItem("fl-push-token", token); } catch (e) {}
+    const whoSid = expect && expect.role === "teacher" ? (expect.sid || (before && before.teacher) || "") : (expect && expect.sid);
+    const whoKey = expect && expect.role ? flPushWhoKey(expect.role, whoSid) : (regData.role ? flPushWhoKey(regData.role, regData.sid) : "");
+    try { localStorage.setItem("fl-push-on", "1"); localStorage.removeItem("fl-push-off"); if (whoKey) localStorage.setItem("fl-push-who", whoKey); localStorage.setItem("fl-push-token", token); } catch (e) {}
     if (!flPushMsgHooked) { flPushMsgHooked = true; firebase.messaging().onMessage((p) => { const n = (p && p.notification) || {}; flPushToast(n.title || "Fluentopia", n.body || ""); }); }
     try { localStorage.removeItem("fl-push-err"); } catch (e) {}
     return { ok: true };
@@ -22921,7 +22958,7 @@ function flPushWhyText(r) {
   return flLabelI18n("Nu am reușit să pornesc notificările (") + String(r.msg || "eroare").slice(0, 80) + flLabelI18n("). Încearcă din nou peste un minut.");
 }
 async function flPushDisable() {
-  let token = null; try { token = localStorage.getItem("fl-push-token"); localStorage.setItem("fl-push-on", "0"); localStorage.removeItem("fl-push-who"); } catch (e) {}
+  let token = null; try { token = localStorage.getItem("fl-push-token"); localStorage.setItem("fl-push-on", "0"); localStorage.setItem("fl-push-off", "1"); localStorage.removeItem("fl-push-who"); localStorage.removeItem("fl-push-token"); } catch (e) {}
   try { if (token) await flFn("pushUnregister")({ token }); } catch (e) {}
   try { const reg = await navigator.serviceWorker.getRegistration("./fl-push/"); const sub = reg && (await reg.pushManager.getSubscription()); if (sub) await sub.unsubscribe(); } catch (e) {}
 }
@@ -22931,8 +22968,41 @@ function flPushToast(title, body) {
     d.onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), 6500); } catch (e) {}
 }
 // la fiecare deschidere: dacă notificările sunt pornite, reînnoim „adresa” telefonului pe contul cu care e conectat acum (frați pe același telefon)
+async function flPushRepair(who, sid) {
+  const perm = typeof Notification !== "undefined" ? Notification.permission : "denied";
+  if (perm !== "granted") return { ok: false, why: perm, state: perm === "denied" ? "denied" : "off" };
+  if (flPushExplicitOff()) return { ok: false, why: "explicit-off", state: "explicit-off" };
+  let subscription = false;
+  try { const reg = await navigator.serviceWorker.getRegistration("./fl-push/"); subscription = !!(reg && (await reg.pushManager.getSubscription())); } catch (e) {}
+  if (!flPushShouldRepair({ perm, explicitOff: false, prior: flPushPriorEvidence(), subscription }))
+    return { ok: false, why: "not-registered", state: "permission-only" };
+  const r = await flPushEnable(false, { role: who, sid });
+  return r && r.ok ? { ok: true, state: "on" } : { ok: false, why: (r && r.why) || "error", msg: r && r.msg, state: "error" };
+}
 const flPushRefreshedKeys = new Set();
-function useFlPushRefresh(who, sid, onDone) { React.useEffect(() => { const key = flPushWhoKey(who, sid); if (!who || flPushRefreshedKeys.has(key)) return; flPushRefreshedKeys.add(key); let on = "0"; try { on = localStorage.getItem("fl-push-on") || "0"; } catch (e) {} if (on === "1" && typeof Notification !== "undefined" && Notification.permission === "granted") setTimeout(() => { flPushEnable(false, { role: who, sid }).then((r) => { if (r && r.ok && onDone) onDone(); }).catch(() => {}); }, 4000); }, [who, sid]); }
+function useFlPushRefresh(who, sid, onDone) { React.useEffect(() => { const key = flPushWhoKey(who, sid); if (!who || flPushRefreshedKeys.has(key)) return; flPushRefreshedKeys.add(key); const t = setTimeout(() => { flPushRepair(who, sid).then((r) => { if (onDone) onDone(r); }).catch(() => { if (onDone) onDone({ ok: false, state: "error" }); }); }, 1200); return () => clearTimeout(t); }, [who, sid]); }
+// v1147: repararea la deschidere nu depinde de panoul deschis. Identitatea
+// vine din claims (contul conectat), deci previzualizarea profesorului nu
+// inregistreaza niciodata dispozitivul pe contul elevului previzualizat.
+(function flPushBootRepair() {
+  try {
+    if (typeof window === "undefined" || window.__flPushBoot) return;
+    window.__flPushBoot = true;
+    let tries = 0;
+    const attempt = async () => {
+      tries++;
+      const c = await flPushClaims();
+      if (c && ["student", "parent", "teacher"].includes(c.role)) {
+        const sid = c.role === "teacher" ? (c.teacher || "") : (c.sid || "");
+        const key = flPushWhoKey(c.role, sid);
+        if (!flPushRefreshedKeys.has(key)) { flPushRefreshedKeys.add(key); flPushRepair(c.role, sid).catch(() => {}); }
+        return;
+      }
+      if (tries < 4) setTimeout(attempt, tries * 8000);
+    };
+    setTimeout(attempt, 5000);
+  } catch (e) {}
+})();
 
 function flBucharestHour(d){try{return Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Bucharest",hour:"numeric",hour12:false}).format(d||new Date()))%24}catch(e){return (d||new Date()).getHours()}}
 // v1112 (Mr Vale 30 Dec): varianta 1 aleasa ca implicit pentru caseta de notificari.
@@ -22967,9 +23037,9 @@ const FL_STAFF_MATRIX={
 function flStaffMatrixFor(role){return FL_STAFF_MATRIX[role]||FL_STAFF_MATRIX.teacher}
 function flTeacherNotify(kind,sid,detail){try{flFn("pushNotifyStaff")({kind:String(kind||""),sid:String(sid||""),detail:String(detail||"").slice(0,80)}).catch(()=>{})}catch(e){}}
 function FlTeacherPushSettings(){
- const[who,setWho]=React.useState(null);const[prefs,setPrefs]=React.useState({});const[msg,setMsg]=React.useState("");const[on,setOn]=React.useState(false);
+ const[who,setWho]=React.useState(null);const[prefs,setPrefs]=React.useState({});const[msg,setMsg]=React.useState("");const[on,setOn]=React.useState(null);
  React.useEffect(()=>{let dead=false;(async()=>{try{const c=await flPushClaims();if(dead)return;const name=(c&&c.teacher)||"";const role=flTeacherRole(name,c&&c.trole?{role:c.trole}:null);setWho({name,role,classes:(c&&c.tcls)||[]});
-  try{setOn(localStorage.getItem("fl-push-who")==="teacher:"+name)}catch(e){}
+  setOn(null); flPushRepair("teacher",name).then(r=>{if(dead)return;setOn(!!(r&&r.ok));setMsg(r&&r.ok?"✅ Verificat pe server: notificările sunt pornite pe acest dispozitiv, pentru "+name+".":r&&r.state==="permission-only"?"Permisiunea telefonului e dată, dar dispozitivul nu e înregistrat pe server. Apăsați activarea de mai jos.":r&&r.state==="explicit-off"?"Notificările au fost oprite din aplicație pe acest dispozitiv.":r&&r.state==="denied"?"Telefonul a blocat notificările pentru Fluentopia.":r&&r.state==="off"?"Notificările nu sunt activate pe acest dispozitiv.":"⚠️ Nu am putut verifica pe server acum; starea de mai jos poate fi veche. Încercați activarea.")}).catch(()=>{if(!dead){setOn(false);setMsg("⚠️ Nu am putut verifica pe server acum.")}});
   let local={};try{local=JSON.parse(localStorage.getItem("fl-staff-push-prefs-"+name)||"{}")}catch(e){}
   setPrefs(Object.assign({},flStaffMatrixFor(role).defaults,local));
   try{const d=await getDb().collection("fluentopia_community").doc("staffPushPrefs").get();const remote=d.exists&&d.data()&&d.data().byName&&d.data().byName[name]&&d.data().byName[name].prefs;if(remote&&!dead)setPrefs(Object.assign({},flStaffMatrixFor(role).defaults,remote))}catch(e){}
@@ -22978,11 +23048,11 @@ function FlTeacherPushSettings(){
  const mx=flStaffMatrixFor(who.role);
  const save=(k,v)=>{const n=Object.assign({},prefs,{[k]:v});setPrefs(n);try{localStorage.setItem("fl-staff-push-prefs-"+who.name,JSON.stringify(n))}catch(e){}
   try{const byName={};byName[who.name]={prefs:n,role:who.role,classes:who.classes||[],at:new Date().toISOString()};getDb().collection("fluentopia_community").doc("staffPushPrefs").set({byName},{merge:true})}catch(e){}};
- const enable=async()=>{try{const r=await flPushEnable(true,{role:"teacher",sid:""});if(r.ok){setOn(true);setMsg("✅ Notificările sunt pornite pe acest dispozitiv, pentru "+who.name+".")}else setMsg(flPushWhyText(r))}catch(e){setMsg("Nu am reușit pornirea.")}};
+ const enable=async()=>{try{const r=await flPushEnable(true,{role:"teacher",sid:who.name});if(r.ok){setOn(true);setMsg("✅ Notificările sunt pornite pe acest dispozitiv, pentru "+who.name+".")}else setMsg(flPushWhyText(r))}catch(e){setMsg("Nu am reușit pornirea.")}};
  return React.createElement("div",{style:{marginTop:16,padding:14,borderRadius:14,border:"1px solid #38BDF8",background:"#0B1B2E"}},
   React.createElement("div",{style:{fontWeight:900,fontSize:16}},"🔔 Notificările mele ("+(FL_ROLE_LABEL[who.role]||who.role)+")"),
   React.createElement("p",{style:{fontSize:13,opacity:.85}},mx.label+" Preferințele sunt ale dumneavoastră, pe contul "+who.name+". 🟢 Elev · 🔵 Părinte — punctul apare în titlul notificării, pe telefon și pe ceas. Elevii/părinții rămân protejați 21:00–07:00, neschimbat."),
-  React.createElement("button",{onClick:enable,style:{padding:"10px 16px",borderRadius:10,border:"none",background:"#38BDF8",fontWeight:900,cursor:"pointer"}},on?"✅ Pornite pe acest dispozitiv — repornește":"Da, activează pe acest telefon"),
+  React.createElement("button",{onClick:enable,style:{padding:"10px 16px",borderRadius:10,border:"none",background:"#38BDF8",fontWeight:900,cursor:"pointer"}},on===null?"⏳ Verific pe server…":on?"✅ Pornite pe acest dispozitiv — repornește":"Da, activează pe acest telefon"),
   msg?React.createElement("div",{style:{marginTop:8,fontSize:13}},msg):null,
   FL_STAFF_KINDS.filter(([k])=>mx.kinds.includes(k)).map(([k,label])=>React.createElement("label",{key:k,style:{display:"flex",gap:8,alignItems:"center",marginTop:10,fontSize:14}},React.createElement("input",{type:"checkbox",checked:prefs[k]!==false,onChange:e=>save(k,e.target.checked)}),label)),
   React.createElement("label",{style:{display:"flex",gap:8,alignItems:"center",marginTop:10,fontSize:14}},React.createElement("input",{type:"checkbox",checked:!!prefs.quiet,onChange:e=>save("quiet",e.target.checked)}),"🌙 Liniște noaptea 22:00–07:00 (doar pentru mine)"));
@@ -23659,7 +23729,7 @@ function FlTvLiveManager({classes}){
 function FlPushCard({ who, sid }) {
   const h = React.createElement; const [sup, setSup] = React.useState(false); const [st, setSt] = React.useState(""); const [errTxt, setErrTxt] = React.useState(""); const [hide, setHide] = React.useState(() => { try { return Number(localStorage.getItem("fl-push-later") || 0) > Date.now(); } catch (e) { return false; } });
   const [pushWho, setPushWho] = React.useState(() => { try { return localStorage.getItem("fl-push-who") || ""; } catch (e) { return ""; } });
-  useFlPushRefresh(who, sid, () => { try { setPushWho(localStorage.getItem("fl-push-who") || ""); } catch (e) {} });
+  useFlPushRefresh(who, sid, (r) => { if (r && r.ok) { try { setPushWho(localStorage.getItem("fl-push-who") || ""); } catch (e) {} } });
   React.useEffect(() => { let on = true; flPushSupported().then((v) => on && setSup(v)); return () => { on = false; }; }, []);
   if (!sup || hide || st === "ok" && false) return null;
   const perm = typeof Notification !== "undefined" ? Notification.permission : "denied";
@@ -42943,7 +43013,7 @@ function flDigLogReading(o){
 }
 // ===== /v769 =====
 
-const APP_VERSION="v3.112";
+const APP_VERSION="v3.113";
 // ===== v914 (split etapa 2): pachete de date incarcate la nevoie =====
 // Pachetele sunt fisiere .js clasice (packs/<nume>.js?v=2.972) care declara globalii
 // existenti ai aplicatiei; se incarca o singura data, la prima deschidere a suprafetei
